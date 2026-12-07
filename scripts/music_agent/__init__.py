@@ -10,7 +10,7 @@ import platform
 import sys
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 # Raiz do repositório/skill (scripts/music_agent/__init__.py -> raiz).
 SKILL_ROOT = Path(__file__).resolve().parents[2]

@@ -51,7 +51,7 @@ class TestCLI(TempDirTestCase):
         result = run_cli("version", "--json")
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
-        self.assertEqual(data["version"], "0.1.0")
+        self.assertEqual(data["version"], "0.1.1")
         self.assertTrue(Path(data["skill_root"]).exists())
 
     def test_style_guide_json(self) -> None:
