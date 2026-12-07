@@ -38,8 +38,7 @@ emenda, mesmo que o WAV original fosse perfeito.
 
 Regra prática: **trabalhe em WAV, distribua em OGG Vorbis ou WAV PCM**. O comando `master --wav tema.wav
 --lufs -16` gera o WAV masterizado e o OGG por padrão; se o WAV tiver loop, as tags do OGG são preenchidas a
-partir dele. Na CLI implementada, o desligamento do OGG é `--no-ogg` (a flag `--ogg` do contrato de produto
-não existe nesta versão).
+partir dele. Na CLI implementada o OGG é gerado por predefinição; para o desligar use `--no-ogg`.
 
 ## Anatomia de um arquivo loopável
 

@@ -49,7 +49,7 @@ Este projeto é regido por um [Código de Conduta](CODE_OF_CONDUCT.md). Ao parti
 | Área | Exigência |
 | --- | --- |
 | Testes | `python -m unittest discover -s tests` verde; novos comportamentos precisam de teste |
-| Autoteste | `python scripts/music.py selftest` com 13/13 PASS |
+| Autoteste | `python scripts/music.py selftest` com 14/14 PASS |
 | Determinismo | modo offline não pode depender de rede/hora; mesmo seed = mesmo WAV |
 | Contratos | mudanças de schema atualizam `schemas.py`, os JSON Schemas e `references/` |
 | Segurança | nenhuma chave em código/log/JSON; `selftest` inclui varrimento anti-segredo |

@@ -228,7 +228,8 @@ Regras do contrato:
 ```bash
 python scripts/music.py selftest             # valida pipeline interno sem rede, com DSP
 python scripts/music.py style-guide          # confere papéis, vozes e BPM por estilo
-python scripts/music.py render --blueprint assets/blueprints/example-genesis-street.json --out /tmp/t.wav
+# --out é um DIRETÓRIO; o WAV fica em <out>/<slug>/<slug>.wav
+python scripts/music.py render --blueprint assets/blueprints/example-genesis-street.json --out /tmp/render
 ```
 
 ## Fontes

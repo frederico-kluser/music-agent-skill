@@ -131,7 +131,7 @@ saída de 3–5 mil tokens por composição, conforme o guia):
 | ACE-Step v1.5 local | GPU própria | US$ 0,00 de API |
 
 `--max-cost` (alias global `--budget-usd`) define um teto em dólares para a execução; ao ultrapassar o teto a
-CLI aborta com saída de erro de orçamento (ver [troubleshooting.md](troubleshooting.md)). O comando `cost`
+A CLI nunca ultrapassa o teto de orçamento: as chamadas param no limite e a execução termina com `status: budget_exceeded` (fluxo degradado para o compositor offline, sem novas chamadas). Com `--no-fallback` o erro de orçamento propaga com exit 4 (ver [troubleshooting.md](troubleshooting.md)). O comando `cost`
 soma o gasto acumulado lendo o ledger `<state-dir>/usage.jsonl`.
 
 ## Artefatos produzidos
@@ -143,6 +143,7 @@ O comando `theme` escreve uma pasta por faixa, com nomes derivados do slug do t�
 output/<slug>/
 ├── <slug>.wav            # master (PCM 16-bit, chunk smpl + cue markers)
 ├── <slug>_raw.wav        # render antes do loudnorm
+├── <slug>_normalized.wav # saída intermédia do loudnorm (pode ser removida)
 ├── <slug>.ogg            # OGG Vorbis com LOOPSTART/LOOPLENGTH
 ├── <slug>.mid            # MIDI [Intro + Loop1 + Loop2]
 ├── brief.json            # MusicalBrief aprovado pelo Diretor
@@ -173,11 +174,12 @@ python scripts/music.py theme "vila costeira pacífica com ruínas, 16-bit, cama
 python scripts/music.py plan "chefe final 8-bit na tempestade" --style nes_8bit --out brief.json
 python scripts/music.py compose --brief brief.json --out blueprint.json
 python scripts/music.py validate --blueprint blueprint.json --fix
-python scripts/music.py render --blueprint blueprint.json --out tema.wav --sr 44100 --stems
-python scripts/music.py critique --wav tema.wav --brief brief.json
-python scripts/music.py loop --wav tema.wav --detect
-python scripts/music.py master --wav tema.wav --lufs -16   # já gera OGG por padrão
-python scripts/music.py export --dir output/tema --engine all
+# nota: --out é SEMPRE um diretório (recebe output/<slug>/)
+python scripts/music.py render --blueprint blueprint.json --out /tmp/tema --sr 44100 --stems
+python scripts/music.py critique --wav /tmp/tema/*.wav --brief brief.json
+python scripts/music.py loop --wav /tmp/tema/*.wav --detect
+python scripts/music.py master --wav /tmp/tema/*.wav --lufs -16   # já gera OGG por padrão
+python scripts/music.py export --dir /tmp/tema --engine all
 ```
 
 Com `--json`, todos os comandos imprimem um único objeto JSON em stdout (logs em stderr), o que permite

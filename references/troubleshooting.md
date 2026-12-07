@@ -33,6 +33,11 @@ Mapa direto das exceções de `openrouter.py`:
 `OpenRouterError.user_message()` compõe “Erro: … — Solução: …”; o `--verbose` mostra detalhes adicionais em
 stderr, mas o stdout continua reservado ao resultado/JSON.
 
+**Fallback x erro:** por predefinição, falhas recuperáveis de `plan`/`compose`/`critique` (rede, 429, 5xx,
+schema) degradam para a via offline com aviso e exit `0` — a faixa ainda é entregue. Para automação/CI que
+exige falha explícita, use `--no-fallback`: o erro propaga com exit `4` (auth/orçamento), `5` (rede) ou `6`
+(schema/dados). O limite de orçamento é **sempre** duro: não há chamadas além do teto, mesmo com fallback.
+
 ## Onde fica o estado
 
 | Item | Linux | macOS | Windows |
@@ -208,7 +213,7 @@ DSP, WAV/`smpl`, MIDI, loop, loudness — continua funcionando. É o modo ideal 
 ## Custo e orçamento
 
 - `cost` lê o ledger global; `--max-cost` (alias `--budget-usd`) limita qualquer execução.
-- O ledger só registra execuções que gravaram `run.json`; `selftest --live` também pode consumir (pouco).
+- O ledger registra `theme`, `plan`, `compose`, `critique`, `neural`, `models` e `selftest --live` (cada linha tem `usage.cost_usd`; o total é a soma desses campos).
 - Se um `theme` estourou o orçamento, o `run.json` da pasta registra `usage` e o status — audite antes de
   repetir com o mesmo modelo caro.
 

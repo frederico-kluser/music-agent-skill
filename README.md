@@ -46,7 +46,7 @@ WAV (smpl) + OGG (LOOPSTART/LOOPLENGTH) + MIDI + stems + manifest
 - 📴 **Offline de verdade**: `plan/compose/validate/render/critique/theme` funcionam sem rede com compositor determinístico + crítico por medição. CI e demos nunca dependem de API.
 - 🔐 **Chave do sistema, nunca exposta**: descobre `OPENROUTER_API_KEY` (env → `.env` → `~/.config/openrouter.env` → `~/.secrets`), valida, mascara e nunca grava em log/JSON.
 - 💸 **Custo controlado**: catálogo live de preços, `--budget-usd`, ledger de gastos (`cost`) e relatório por execução. Uma faixa completa simbólica custou **US$ 0,15** em teste real (director + compositor + crítico).
-- ✅ **Testado**: 87 testes unitários/integração + autoteste de 13 checks determinísticos; GitHub Actions em 3 SOs.
+- ✅ **Testado**: 94 testes unitários/integração + autoteste de 14 checks determinísticos; GitHub Actions em 3 SOs.
 
 ## Demo (offline, sem chave)
 
@@ -87,14 +87,14 @@ pip install numpy
 #   (macOS: brew install ffmpeg fluidsynth ; Linux: sudo apt install ffmpeg fluidsynth)
 ```
 
-A skill vive em **um diretório** (`SKILL.md` na raiz). Registre-o no seu agente copiando/juncionando a pasta para o diretório de skills (ex.: `~/.dsh/skills/`, `~/.claude/skills/`). Nada é global: o `state` fica em `%LOCALAPPDATA%\music-agent-skill` (Windows) / `~/.local/state/music-agent-skill` (Linux/macOS) e a chave **nunca** é gravada pelo projeto.
+A skill vive em **um diretório** (`SKILL.md` na raiz). Registre-o no seu agente copiando/juncionando a pasta para o diretório de skills (ex.: `~/.dsh/skills/`, `~/.claude/skills/`). Nada é global: o `state` fica em `%LOCALAPPDATA%\music-agent-skill\state` (Windows) / `~/.local/state/music-agent-skill` (Linux/macOS) e a chave **nunca** é gravada pelo projeto.
 
 ## Uso rápido
 
 ```bash
 python scripts/music.py doctor                 # ambiente, chave, catálogo, ferramentas
 python scripts/music.py models                 # modelos recomendados + preços live
-python scripts/music.py --offline selftest     # 13 checks determinísticos
+python scripts/music.py --offline selftest     # 14 checks determinísticos
 python scripts/music.py theme "vila costeira pacífica, SNES 16-bit" --engine godot
 python scripts/music.py neural --prompt "8-bit boss battle, 150 BPM, arpeggios" --model lyria-clip
 python scripts/music.py critique --wav output/x/x.wav --brief output/x/brief.json
@@ -122,8 +122,10 @@ python scripts/music.py export --dir output/x --engine all
 | `style-guide`, `prompt-library` | regras de hardware por console e 18 prompts de temas prontos |
 | `cost`, `version` | ledger de custos e versão |
 
-Flags globais: `--json` (contrato para agentes), `--offline`, `--verbose`, `--state-dir`, `--seed`, `--budget-usd/--max-cost`, `--sr`, `--timeout`.
+Flags globais: `--json` (contrato para agentes), `--offline`, `--no-fallback`, `--verbose`, `--state-dir`, `--seed`, `--budget-usd/--max-cost`, `--sr`, `--timeout`.
 Exit codes: `0` ok · `2` uso/arquivo · `3` dependência · `4` auth/config · `5` rede · `6` dados/validação · `130` interrompido.
+
+Por padrão, falhas de API (rede/429/5xx/schema) **degradam para o modo offline** com um aviso e exit `0`. Use `--no-fallback` quando o erro tem de propagar com o exit code correspondente (4/5/6) — útil em CI ou em automação que não aceita resultados degradados.
 
 ## Modelos e custos (verificados em 2026-12)
 
@@ -162,11 +164,11 @@ Medições reais desta máquina: uma faixa NES completa (director + compositor +
 
 ## Modo offline
 
-Sem chave ou sem rede, a skill usa o **compositor determinístico** (motivo, graus da escala, tons do acorde, baixo, bateria e camadas por arquétipo) e o **crítico por medição**. Mesmo seed + mesma descrição = mesmo WAV (bit a bit). É o modo usado pela CI, pelos testes e pelo comando `theme --offline`.
+Sem chave, sem rede **ou quando a API falha**, a skill usa o **compositor determinístico** (motivo, graus da escala, tons do acorde, baixo, bateria e camadas por arquétipo) e o **crítico por medição**. Mesmo seed + mesma descrição = mesmo WAV (bit a bit). É o modo usado pela CI, pelos testes e pelo comando `theme --offline`.
 
 ## Segurança da chave
 
-A chave é descoberta em `OPENROUTER_API_KEY` → `.env` → `~/.config/openrouter.env` → `~/.secrets`, validada com `GET /api/v1/key` e **nunca** aparece em saída, log, manifest ou teste (tudo é mascarado como `sk-or-v1-...XXXX`). O `.gitignore` bloqueia `.env`, `output/`, áudio e SoundFonts. O autoteste inclui um varrimento anti-segredo no repositório.
+A chave é descoberta em `OPENROUTER_API_KEY`/`OPENROUTER_KEY` → `.env` → `~/.config/openrouter.env` → `~/.config/openrouter-agent-skill/credentials.env` → `~/.secrets`, validada com `GET /api/v1/key` e **nunca** aparece em saída, log, manifest ou teste (tudo é mascarado como `sk-or-v1-...XXXX`). O `.gitignore` bloqueia `.env`, `output/`, áudio e SoundFonts. O autoteste inclui um varrimento anti-segredo no repositório.
 
 ## Documentação
 
@@ -191,8 +193,8 @@ Divulgação progressiva em [`references/`](references/):
 
 ```bash
 pip install numpy
-python -m unittest discover -s tests -v      # 87 testes
-python scripts/music.py selftest             # 13 checks determinísticos
+python -m unittest discover -s tests -v      # 94 testes
+python scripts/music.py selftest             # 14 checks determinísticos
 python scripts/music.py --offline selftest --json
 ```
 

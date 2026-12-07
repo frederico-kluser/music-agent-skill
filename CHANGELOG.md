@@ -51,11 +51,23 @@ Primeira versão pública da skill: pipeline completo de trilha sonora de games 
 - **Conteúdo**: `SKILL.md` (contrato para agentes), 13 documentos em `references/`, 18 prompts em
   `assets/prompts/library.json`, 3 blueprints de exemplo, 4 templates de engine, política de
   divulgação de IA (`assets/credits/AI-DISCLOSURE.md`).
-- **Qualidade**: 87 testes (`tests/`), autoteste de 13 checks determinísticos, CI em matriz de 3
+- **Qualidade**: 94 testes (`tests/`), autoteste de 14 checks determinísticos, CI em matriz de 3
   sistemas operativos e Python 3.10/3.12/3.13.
 - **Governança open-source**: licença MIT, README com badges, CONTRIBUTING, SECURITY, CODEOWNERS,
   templates de issue/PR, rulesets versionados (PR obrigatório, squash-only, tags imutáveis),
   OpenSSF Scorecard e hooks locais de commit/branch.
+
+### Fixed (antes da primeira publicação)
+
+- `plan` em modo texto falhava com `AttributeError` (`leitmotiv_intervals` → `leitmotif_intervals`).
+- `render --json --engine` ignorava o export silenciosamente; agora exporta antes de imprimir o JSON.
+- Orçamento: a verificação passou a ocorrer **antes** de cada chamada paga e o `BudgetError` nunca é
+  convertido em fallback silencioso; `theme` termina com `status: budget_exceeded` sem gastar além do teto.
+- `cost` somava zero (lia o custo no nível errado do ledgers); agora soma `usage.cost_usd`.
+- `loop --start/--length` valida os limites do arquivo e `LOOPLENGTH` passou a contar `end - start + 1`
+  (amostra final inclusiva), alinhando WAV `smpl` e tags OGG.
+- JSON de entrada inválido passa a sair como exit 6 (dados), não 2 (uso).
+- `selftest` ganhou o varrimento anti-segredo documentado (14 checks).
 
 ### Verified
 
