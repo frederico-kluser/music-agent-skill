@@ -188,7 +188,7 @@ automaticamente no modo offline em `theme`).
 ## Garantias
 
 - **Determinístico offline**: mesmo seed/descrição = mesmo WAV (bit a bit); `selftest` prova 13
-  checks sem rede em ~1 s e a suíte tem 85 testes.
+  checks sem rede em ~1 s e a suíte tem 87 testes.
 - **Sem dependências pesadas**: NumPy é o único requisito; FFmpeg/FluidSynth são opcionais com
   fallback documentado.
 - **Sem rede por acidente**: nada toca a internet sem comando explícito (`plan/compose/critique/

@@ -46,7 +46,7 @@ WAV (smpl) + OGG (LOOPSTART/LOOPLENGTH) + MIDI + stems + manifest
 - 📴 **Offline de verdade**: `plan/compose/validate/render/critique/theme` funcionam sem rede com compositor determinístico + crítico por medição. CI e demos nunca dependem de API.
 - 🔐 **Chave do sistema, nunca exposta**: descobre `OPENROUTER_API_KEY` (env → `.env` → `~/.config/openrouter.env` → `~/.secrets`), valida, mascara e nunca grava em log/JSON.
 - 💸 **Custo controlado**: catálogo live de preços, `--budget-usd`, ledger de gastos (`cost`) e relatório por execução. Uma faixa completa simbólica custou **US$ 0,15** em teste real (director + compositor + crítico).
-- ✅ **Testado**: 85 testes unitários/integração + autoteste de 13 checks determinísticos; GitHub Actions em 3 SOs.
+- ✅ **Testado**: 87 testes unitários/integração + autoteste de 13 checks determinísticos; GitHub Actions em 3 SOs.
 
 ## Demo (offline, sem chave)
 
@@ -191,7 +191,7 @@ Divulgação progressiva em [`references/`](references/):
 
 ```bash
 pip install numpy
-python -m unittest discover -s tests -v      # 85 testes
+python -m unittest discover -s tests -v      # 87 testes
 python scripts/music.py selftest             # 13 checks determinísticos
 python scripts/music.py --offline selftest --json
 ```

@@ -43,9 +43,11 @@ assignees: ''
 ## Environment
 
 - **music-agent-skill** version / commit:
-- Runtime / language version:
+- Python version (`python --version`):
 - Operating system and version:
-- Installation method (npm, pip, source, container):
+- Comando exato que falhou (ex.: `python scripts/music.py theme ...`):
+- Extras presentes: FFmpeg? FluidSynth? SoundFont? (`python scripts/music.py doctor`)
+- Saída de `python scripts/music.py doctor --json` (com a chave já mascarada pelo próprio doctor):
 
 ## Additional context
 

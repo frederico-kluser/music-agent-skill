@@ -51,7 +51,7 @@ Primeira versão pública da skill: pipeline completo de trilha sonora de games 
 - **Conteúdo**: `SKILL.md` (contrato para agentes), 13 documentos em `references/`, 18 prompts em
   `assets/prompts/library.json`, 3 blueprints de exemplo, 4 templates de engine, política de
   divulgação de IA (`assets/credits/AI-DISCLOSURE.md`).
-- **Qualidade**: 85 testes (`tests/`), autoteste de 13 checks determinísticos, CI em matriz de 3
+- **Qualidade**: 87 testes (`tests/`), autoteste de 13 checks determinísticos, CI em matriz de 3
   sistemas operativos e Python 3.10/3.12/3.13.
 - **Governança open-source**: licença MIT, README com badges, CONTRIBUTING, SECURITY, CODEOWNERS,
   templates de issue/PR, rulesets versionados (PR obrigatório, squash-only, tags imutáveis),

@@ -24,9 +24,11 @@ Closes #
 - [ ] Description explains **what** and **why**.
 - [ ] Related issues are linked with `Closes #<issue>`.
 - [ ] Tests added or updated for behavioural changes (bug fixes include a regression test).
-- [ ] Documentation updated (`README.md`, `docs/`, API reference) where behaviour changed.
+- [ ] Documentation updated (`README.md`, `SKILL.md`, `references/`) where behaviour changed.
 - [ ] Changelog updated — entries are generated from commit messages at release time (see `CHANGELOG.md`).
-- [ ] Local quality gates are green: `npm run lint`, `npm run format:check`, `npm test`.
+- [ ] Local quality gates are green: `python -m unittest discover -s tests`, `python scripts/music.py selftest`, `ruff check scripts tests examples`.
+- [ ] Offline smoke test green: `python scripts/music.py --offline theme "smoke test 8-bit" --out /tmp/smoke`.
+- [ ] No secrets, generated audio, SoundFonts or `output/` committed.
 - [ ] **Breaking changes** are flagged below and use `!`/`BREAKING CHANGE:` in the commit message.
 
 ## Breaking changes
