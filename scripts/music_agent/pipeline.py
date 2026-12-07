@@ -117,8 +117,7 @@ def save_json(path: str | Path, data: Any) -> Path:
     temporary = target.with_suffix(target.suffix + ".tmp")
     payload = _scrub_secrets(data)
     temporary.write_text(
-        # codeql[py/clear-text-storage-sensitive-data]: o payload passa por
-        # _scrub_secrets; manifestos públicos não guardam credenciais.
+        # codeql[py/clear-text-storage-sensitive-data]
         json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default, allow_nan=False),
         encoding="utf-8",
     )
@@ -1566,7 +1565,7 @@ def describe_run(description: str, options: RunOptions) -> dict[str, Any]:
     estimate = 0.0
     assumptions = [
         "estimativa de texto: ~1.500 tokens de entrada e ~1.000 de saída para direção; "
-        "~4.000/12.000 para composição; ~4.000/1.000 por escuta do crítico",
+        + "~4.000/12.000 para composição; ~4.000/1.000 por escuta do crítico",
         "áudio de entrada do crítico não é estimado em tokens pelo catálogo; pode variar por provedor",
     ]
     details: dict[str, Any] = {}
