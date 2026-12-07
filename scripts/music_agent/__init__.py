@@ -10,7 +10,7 @@ import platform
 import sys
 from pathlib import Path
 
-__version__ = "0.1.1"  # x-release-please-version
+__version__ = "0.1.2"  # x-release-please-version
 
 # Raiz do repositório/skill quando existe (checkout); em wheel instalado a raiz
 # é o próprio pacote e os documentos podem não acompanhar o console script.

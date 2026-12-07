@@ -10,6 +10,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
   no momento do release.
 - Comparações: <https://github.com/frederico-kluser/music-agent-skill/compare/>
 
+## [0.1.2](https://github.com/frederico-kluser/music-agent-skill/compare/v0.1.1...v0.1.2) (2026-12-07)
+
+
+### Features
+
+* implement roadmap hardening and portable delivery ([#8](https://github.com/frederico-kluser/music-agent-skill/issues/8)) ([287c82c](https://github.com/frederico-kluser/music-agent-skill/commit/287c82c379c3d932560e32841cff0d69c296b9ce))
+
 ## [0.1.1] - 2026-12-07
 
 ### Bug Fixes
@@ -80,4 +87,3 @@ Primeira versão pública da skill: pipeline completo de trilha sonora de games 
 - `theme` online completo: 3 chamadas, US$ 0,1546, 94,7 s, validação 100 e crítica 9/10 aprovada.
 - Lyria 3 Clip: MP3 de 746 KB gerado em 8,7 s (o provedor devolve MP3 mesmo solicitando `pcm16`).
 - Crítico multimodal: ~US$ 0,003–0,006 por audição com trecho MP3 de até 45 s.
-
