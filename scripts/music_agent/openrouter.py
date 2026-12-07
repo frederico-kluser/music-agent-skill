@@ -504,6 +504,9 @@ class OpenRouterClient:
     def chat(self, payload: dict[str, Any], *, timeout: float | None = None, retries: int | None = None) -> dict[str, Any]:
         if self.dry_run:
             raise DryRunError("dry-run: requisição não enviada", hint=_summarize_payload(payload))
+        # Verificar ANTES da chamada: nunca gastar além do teto por causa de um
+        # retry/estratégia seguinte (o custo real só é conhecido depois).
+        self.check_budget()
         started = time.time()
         response = self._request("POST", "/chat/completions", payload, timeout=timeout, retries=retries)
         with response:
@@ -590,6 +593,8 @@ class OpenRouterClient:
             for repair in range(repair_attempts + 1):
                 try:
                     data = self.chat(payload, timeout=timeout)
+                except BudgetError:
+                    raise  # orçamento estourado: não tentar próxima estratégia
                 except OpenRouterError as exc:
                     last_error = exc
                     attempt_meta.append({"strategy": strategy_index, "repair": repair, "error": str(exc)[:200]})
@@ -689,6 +694,7 @@ class OpenRouterClient:
         last_error: Exception | None = None
         attempts_meta: list[dict[str, Any]] = []
         for attempt in range(1, int(max_retries) + 1):
+            self.check_budget()
             started = time.time()
             try:
                 response = self._request("POST", "/chat/completions", payload, timeout=timeout, retries=1)
@@ -757,6 +763,8 @@ class OpenRouterClient:
                     "attempts": attempts_meta + [{"attempt": attempt, "ok": True}],
                 }
             except OpenRouterError as exc:
+                if isinstance(exc, BudgetError):
+                    raise
                 last_error = exc
                 attempts_meta.append({"attempt": attempt, "error": str(exc)[:200]})
                 if not exc.retryable and exc.kind not in ("network", "audio"):

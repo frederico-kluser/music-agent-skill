@@ -239,6 +239,23 @@ class TestOpenRouterOffline(unittest.TestCase):
         with self.assertRaises(DryRunError):
             client.chat({"model": "x", "messages": []})
 
+    def test_budget_blocks_before_network(self) -> None:
+        """Orçamento estourado não pode disparar mais uma chamada paga."""
+        from music_agent.openrouter import BudgetError
+
+        client = self._client()
+        client.budget_usd = 0.001
+        client.usage.cost_usd = 0.002
+        with self.assertRaises(BudgetError):
+            client.chat({"model": "x", "messages": []})
+        with self.assertRaises(BudgetError):
+            client.chat_structured(
+                "x",
+                [{"role": "user", "content": "oi"}],
+                {"type": "object", "properties": {}, "additionalProperties": False},
+                "Empty",
+            )
+
     def test_retry_delay_honours_retry_after(self) -> None:
         class Headers(dict):
             pass
