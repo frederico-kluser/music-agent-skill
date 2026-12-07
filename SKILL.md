@@ -1,6 +1,6 @@
 ---
 name: music-agent-skill
-version: "0.1.0"
+version: "0.1.1"
 description: >-
   Cria músicas de games completas a partir de descrições de cenas: pipeline multi-agente no
   OpenRouter (Director -> MusicalBrief, Compositor -> partitura JSON), validadores determinísticos,
