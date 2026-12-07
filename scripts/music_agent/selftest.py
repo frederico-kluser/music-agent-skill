@@ -655,6 +655,7 @@ def run_selftest(
                                 }
                             )
                         except Exception:
+                            # ledger do autoteste é best-effort
                             pass
     failed = [check for check in checks if check["status"] == "fail"]
     return (not failed, checks)

@@ -357,6 +357,7 @@ def _raw_get_key_info(key: str, *, timeout: float = 10.0) -> dict[str, Any]:
         try:
             detail = _redact_text(exc.read().decode("utf-8", "replace")[:400], key)
         except Exception:
+            # corpo de erro ilegível: a mensagem HTTP continua suficiente
             pass
         if exc.code in (401, 403):
             raise AuthError(
@@ -942,7 +943,6 @@ class OpenRouterClient:
             {},
         ]
         original = list(messages)
-        conversation = list(messages)
         attempt_meta: list[dict[str, Any]] = []
         last_error: Exception | None = None
         posts = 0
@@ -1182,6 +1182,7 @@ class OpenRouterClient:
                     try:
                         stem.with_suffix(".txt").write_text(transcript, encoding="utf-8")
                     except OSError:
+                        # legenda é opcional; o áudio já foi validado e gravado
                         pass
                 return {
                     "path": str(out_file),

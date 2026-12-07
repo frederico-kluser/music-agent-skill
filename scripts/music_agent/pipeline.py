@@ -1923,4 +1923,5 @@ def append_usage(run_manifest: dict[str, Any]) -> None:
         with ledger.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError:
+        # ledger é best-effort: uma falha de disco não deve derrubar a execução
         pass

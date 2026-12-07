@@ -27,6 +27,7 @@ def data_root() -> Path:
         if path.exists():
             return path
     except (ModuleNotFoundError, TypeError, ValueError):
+        # sem importlib.resources para o subpacote: usa o caminho local
         pass
     fallback = Path(__file__).resolve().parent / "data"
     if fallback.exists():

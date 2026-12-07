@@ -49,9 +49,6 @@ from .schemas import (
     total_beats,
 )
 
-#: Resolução da grelha usada para medir/limitar polifonia (1/16 de batida).
-VOICE_GRID = 1.0 / 16.0
-
 #: Ordem de precedência quando duas notas disputam o mesmo canal monofônico.
 PERCUSSION_FAMILY_PRIORITY = {1: 100, 2: 60, 3: 30, 4: 20}
 
@@ -96,7 +93,7 @@ def snap_pitch_into_range(pitch: int, root_pc: int, mode: str, low: int, high: i
         pitch += 12
     while pitch > high:
         pitch -= 12
-    if low <= pitch <= high and pitch % 12 in allowed:
+    if pitch % 12 in allowed:
         return pitch
     candidates = [
         value for value in range(low, high + 1) if value % 12 in allowed and 24 <= value <= 108

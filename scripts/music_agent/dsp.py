@@ -982,6 +982,7 @@ def finalize_reference(
             region.validate_frames(len(master), allow_full=True)
             master = seal_loop_edges(master, sr, region.start, region.end, fade_seconds=0.004)
         except ValueError:
+            # região inválida não deve impedir o master; os metadados já falharam acima
             pass
     master = normalize_peak(master)
     master = soft_clip(master, 1.15)

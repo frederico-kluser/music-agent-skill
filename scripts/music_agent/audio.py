@@ -561,7 +561,8 @@ def detect_loop_candidates(
                     "length_seconds": round(lag_seconds, 3),
                 }
         if best is not None:
-            best["reliable"] = bool(best["score"] >= 0.35 and lag_seconds >= min_seconds)
+            # lag_seconds já foi validado contra min_seconds no início do laço.
+            best["reliable"] = bool(best["score"] >= 0.35)
             candidates.append(best)
 
     if not candidates:
