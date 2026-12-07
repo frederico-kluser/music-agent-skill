@@ -117,7 +117,6 @@ def save_json(path: str | Path, data: Any) -> Path:
     temporary = target.with_suffix(target.suffix + ".tmp")
     payload = _scrub_secrets(data)
     temporary.write_text(
-        # codeql[py/clear-text-storage-sensitive-data]
         json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default, allow_nan=False),
         encoding="utf-8",
     )
