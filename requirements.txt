@@ -1,0 +1,2 @@
+# Requisito obrigatório
+numpy>=1.24

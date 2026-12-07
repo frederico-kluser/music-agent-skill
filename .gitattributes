@@ -1,0 +1,13 @@
+# Normaliza fins de linha: LF no repositório (portável entre Windows/Linux/macOS).
+* text=auto eol=lf
+
+# Scripts PowerShell precisam de CRLF.
+*.ps1 text eol=crlf
+
+# Binários (nunca normalizar)
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.sf2 binary
+*.png binary
+*.jpg binary

@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "music-agent-skill"
+version = "0.1.0"
+description = "Agent skill que compõe, renderiza e masteriza músicas de games (8-bit/16-bit/temas) com OpenRouter + DSP local"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Frederico Kluser", email = "kluserhuu@gmail.com" }]
+keywords = [
+  "agent-skill",
+  "ai-agents",
+  "chiptune",
+  "openrouter",
+  "game-audio",
+  "nes",
+  "snes",
+  "sega-genesis",
+  "music-generation",
+  "lyria",
+  "godot",
+  "unity",
+  "unreal",
+  "rpg-maker",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Multimedia :: Sound/Audio",
+  "Topic :: Multimedia :: Sound/Audio :: Editors",
+  "Topic :: Multimedia :: Sound/Audio :: MIDI",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+dev = [
+  "ruff>=0.6",
+  "pytest>=8",
+]
+
+[project.scripts]
+music-agent = "music_agent.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/frederico-kluser/music-agent-skill"
+Repository = "https://github.com/frederico-kluser/music-agent-skill"
+Issues = "https://github.com/frederico-kluser/music-agent-skill/issues"
+Changelog = "https://github.com/frederico-kluser/music-agent-skill/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+package-dir = { "" = "scripts" }
+packages = ["music_agent"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+exclude = [".venv", "output", "_probe"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
