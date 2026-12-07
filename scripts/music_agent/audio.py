@@ -20,7 +20,7 @@ from typing import Any
 import numpy as np
 
 from . import state_dir
-from .wavio import read_wav
+from .wavio import WavError, read_metadata, read_wav, write_wav
 
 FFMPEG_ERROR_HINT = (
     "Instale o FFmpeg (winget install Gyan.FFmpeg no Windows, brew install ffmpeg no macOS, "
@@ -90,6 +90,26 @@ def _parse_loudnorm_stats(stderr: str) -> dict[str, Any] | None:
 
 def measure_loudness(wav_path: Path, lowpass_hz: float | None = None) -> dict[str, Any]:
     """Mede loudness com ``loudnorm`` (uma passada de análise, sem gastar API)."""
+    return measure_loudness_target(wav_path, target_lufs=-16.0, true_peak=-1.5, lowpass_hz=lowpass_hz)
+
+
+def _finite_float(value: Any) -> float | None:
+    try:
+        number = float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def measure_loudness_target(
+    wav_path: Path,
+    *,
+    target_lufs: float = -16.0,
+    true_peak: float = -1.5,
+    lra: float = 11.0,
+    lowpass_hz: float | None = None,
+) -> dict[str, Any]:
+    """Mede loudness com os mesmos alvos que serão aplicados (não um alvo fixo)."""
     ffmpeg = which("ffmpeg")
     if not ffmpeg:
         return {"available": False, "reason": FFMPEG_ERROR_HINT}
@@ -102,7 +122,7 @@ def measure_loudness(wav_path: Path, lowpass_hz: float | None = None) -> dict[st
             "-i",
             str(wav_path),
             "-af",
-            f"{pre}loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json",
+            f"{pre}loudnorm=I={target_lufs}:TP={true_peak}:LRA={lra}:print_format=json",
             "-f",
             "null",
             "-",
@@ -112,13 +132,71 @@ def measure_loudness(wav_path: Path, lowpass_hz: float | None = None) -> dict[st
     stats = _parse_loudnorm_stats(result.stderr)
     if not stats:
         return {"available": False, "reason": (result.stderr or "")[-400:]}
+    values = {
+        "input_i": _finite_float(stats.get("input_i")),
+        "input_tp": _finite_float(stats.get("input_tp")),
+        "input_lra": _finite_float(stats.get("input_lra")),
+        "input_thresh": _finite_float(stats.get("input_thresh")),
+        "target_offset": _finite_float(stats.get("target_offset")),
+    }
+    if any(value is None for value in values.values()):
+        return {
+            "available": False,
+            "silent": True,
+            "reason": "material silencioso/curto demais para loudnorm (estatísticas não finitas)",
+            "raw": stats,
+        }
     return {
         "available": True,
-        "input_i": float(stats.get("input_i", 0.0)),
-        "input_tp": float(stats.get("input_tp", 0.0)),
-        "input_lra": float(stats.get("input_lra", 0.0)),
-        "input_thresh": float(stats.get("input_thresh", 0.0)),
-        "target_offset": float(stats.get("target_offset", 0.0)),
+        **values,
+        "target_lufs": target_lufs,
+        "true_peak": true_peak,
+    }
+
+
+def _peak_fallback(
+    in_wav: Path,
+    out_wav: Path,
+    *,
+    true_peak: float,
+    reason: str,
+    sr: int | None = None,
+) -> dict[str, Any]:
+    """Normalização por pico quando loudnorm não está disponível ou falha."""
+    try:
+        audio, sample_rate, info = read_wav(in_wav)
+    except WavError as exc:
+        return {"available": False, "reason": f"não foi possível ler WAV: {exc}", "fallback": "none"}
+    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    target = 10.0 ** (float(true_peak) / 20.0)
+    if peak <= 1e-9:
+        if Path(in_wav).resolve() != Path(out_wav).resolve():
+            out_wav.write_bytes(Path(in_wav).read_bytes())
+        return {
+            "available": False,
+            "silent": True,
+            "reason": "sinal silencioso; nada a normalizar",
+            "fallback": "copy",
+        }
+    scaled = audio * (target / peak)
+    smpl = info.get("smpl") or {}
+    loop_start = smpl.get("loop_start")
+    loop_end = smpl.get("loop_end")
+    write_wav(
+        out_wav,
+        scaled,
+        int(sr or sample_rate),
+        loop_start=loop_start,
+        loop_end=loop_end,
+        cue_markers=True,
+    )
+    return {
+        "available": True,
+        "fallback": "peak",
+        "reason": reason,
+        "gain_db": round(20.0 * math.log10(target / peak), 3),
+        "true_peak": true_peak,
+        "output": str(out_wav),
     }
 
 
@@ -141,8 +219,8 @@ def loudnorm_two_pass(
     pre = f"lowpass=f={int(lowpass_hz)}," if lowpass_hz else ""
     if not ffmpeg:
         if out_wav is not None:
-            shutil.copyfile(in_wav, out_wav)
-        return {"available": False, "reason": FFMPEG_ERROR_HINT, "fallback": "copy"}
+            return _peak_fallback(in_wav, out_wav, true_peak=true_peak, reason=FFMPEG_ERROR_HINT)
+        return {"available": False, "reason": FFMPEG_ERROR_HINT, "fallback": "peak"}
 
     pass1 = _run(
         [
@@ -162,13 +240,27 @@ def loudnorm_two_pass(
     stats = _parse_loudnorm_stats(pass1.stderr)
     if not stats:
         if out_wav is not None:
-            shutil.copyfile(in_wav, out_wav)
-        return {
-            "available": False,
-            "reason": "estatísticas loudnorm não encontradas",
-            "fallback": "copy",
-            "stderr_tail": (pass1.stderr or "")[-400:],
-        }
+            result = _peak_fallback(
+                in_wav, out_wav, true_peak=true_peak, reason="estatísticas loudnorm não encontradas"
+            )
+            result["stderr_tail"] = (pass1.stderr or "")[-400:]
+            return result
+        return {"available": False, "reason": "estatísticas loudnorm não encontradas"}
+    numeric = {
+        key: _finite_float(stats.get(key))
+        for key in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+    }
+    if any(value is None for value in numeric.values()):
+        if out_wav is not None:
+            return _peak_fallback(
+                in_wav,
+                out_wav,
+                true_peak=true_peak,
+                reason="loudnorm devolveu estatísticas não finitas (material silencioso/curto)",
+                sr=sr,
+            )
+        return {"available": False, "reason": "estatísticas loudnorm não finitas"}
+    stats = {**stats, **{key: value for key, value in numeric.items()}}
 
     if out_wav is None:
         return {"available": True, "measured": stats, "second_pass": False}
@@ -185,13 +277,11 @@ def loudnorm_two_pass(
     cmd += [str(out_wav)]
     pass2 = _run(cmd, timeout=600)
     if pass2.returncode != 0 or not Path(out_wav).exists():
-        shutil.copyfile(in_wav, out_wav)
-        return {
-            "available": False,
-            "reason": "segunda passada falhou",
-            "stderr_tail": (pass2.stderr or "")[-400:],
-            "fallback": "copy",
-        }
+        result = _peak_fallback(
+            in_wav, out_wav, true_peak=true_peak, reason="segunda passada loudnorm falhou", sr=sr
+        )
+        result["stderr_tail"] = (pass2.stderr or "")[-400:]
+        return result
     return {
         "available": True,
         "measured": stats,
@@ -271,7 +361,9 @@ def export_ogg(
     pre = f"lowpass=f={int(lowpass_hz)}," if lowpass_hz else ""
     measured: dict[str, Any] = {"available": False, "reason": "normalize=False"}
     if normalize:
-        measured = measure_loudness(in_wav, lowpass_hz=lowpass_hz)
+        measured = measure_loudness_target(
+            in_wav, target_lufs=target_lufs, true_peak=true_peak, lowpass_hz=lowpass_hz
+        )
         if measured.get("available"):
             ln_filter = (
                 f"{pre}loudnorm=I={target_lufs}:TP={true_peak}:LRA=11:linear=true:"
@@ -280,6 +372,8 @@ def export_ogg(
                 f"offset={measured['target_offset']}"
             )
         else:
+            # Material silencioso/curto não tem estatísticas lineares: aplica a
+            # normalização dinâmica do loudnorm em uma passada.
             ln_filter = f"{pre}loudnorm=I={target_lufs}:TP={true_peak}:LRA=11"
     else:
         ln_filter = pre.rstrip(",") if pre else None
@@ -315,18 +409,16 @@ def export_ogg(
             "output": None,
         }
     comments = read_vorbis_comments(out_ogg)
+    tags_ok = loop_start is None or (
+        comments.get("LOOPSTART") == str(int(loop_start))
+        and comments.get("LOOPLENGTH") == str(int(loop_length or 0))
+    )
     return {
         "available": True,
         "output": str(out_ogg),
         "bytes": out_ogg.stat().st_size,
         "comments": comments,
-        "loop_tags_ok": (
-            loop_start is None
-            or (
-                comments.get("LOOPSTART") == str(int(loop_start))
-                and comments.get("LOOPLENGTH") == str(int(loop_length or 0))
-            )
-        ),
+        "loop_tags_ok": tags_ok,
         "loudness": measured,
     }
 
@@ -338,6 +430,7 @@ def export_ogg(
 
 def _onset_envelope(mono: np.ndarray, sr: int, hop: int = 512, win: int = 2048) -> tuple[np.ndarray, float]:
     """Envelope de ataques por fluxo espectral (numpy puro, sem scipy)."""
+    mono = np.asarray(mono, dtype=np.float32)
     if len(mono) < win * 2:
         return np.zeros(1, dtype=np.float32), sr / hop
     frames = 1 + (len(mono) - win) // hop
@@ -348,8 +441,9 @@ def _onset_envelope(mono: np.ndarray, sr: int, hop: int = 512, win: int = 2048) 
         end = min(frames, start + chunk)
         block = np.empty((end - start, win // 2 + 1), dtype=np.float32)
         for row, frame in enumerate(range(start, end)):
-            audio = mono[frame * hop : frame * hop + win]
-            block[row] = np.abs(np.fft.rfft(audio * window))[: win // 2 + 1]
+            windowed = mono[frame * hop : frame * hop + win]
+            # janela sempre completa: frames são calculados para isso.
+            block[row] = np.abs(np.fft.rfft(windowed * window))[: win // 2 + 1]
         diff = np.diff(block, axis=0, prepend=block[:1])
         positive = np.maximum(diff, 0.0).sum(axis=1)
         flux[start:end] = positive
@@ -384,11 +478,11 @@ def detect_loop_candidates(
         max_seconds = natural_cap
     max_seconds = max(min_seconds + 0.5, min(max_seconds, duration))
     if duration < min_seconds * 1.5:
-        return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reason": "faixa curta"}]
+        return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reliable": False, "reason": "faixa curta"}]
 
     env, frame_rate = _onset_envelope(mono, sr)
     if len(env) < 8:
-        return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reason": "sem ataques"}]
+        return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reliable": False, "reason": "sem ataques"}]
 
     ac = np.correlate(env, env, mode="full")[len(env) - 1 :]
     if ac[0] > 0:
@@ -398,7 +492,7 @@ def detect_loop_candidates(
     # Pelo menos ~16 posições de início para a busca não degenerar.
     lag_max = min(lag_max, len(env) - 16)
     if lag_max <= lag_min + 2:
-        return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reason": "sem lag válido"}]
+        return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reliable": False, "reason": "sem lag válido"}]
 
     segment = ac[lag_min:lag_max]
     peaks: list[int] = []
@@ -419,9 +513,14 @@ def detect_loop_candidates(
     def spectrum(frame_index: int) -> np.ndarray:
         if frame_index not in spectrum_windows:
             start_sample = int(frame_index * sr / frame_rate)
-            end_sample = min(len(mono), start_sample + 4096)
-            chunk = mono[start_sample:end_sample]
-            magnitude = np.abs(np.fft.rfft(chunk * np.hanning(len(chunk)))) if len(chunk) > 8 else np.zeros(16)
+            # Janela SEMPRE de 4096 frames (com padding), para que duas janelas
+            # tenham a mesma dimensão; perto do fim a janela antiga encolhia e a
+            # comparação estourava com ValueError.
+            chunk = np.zeros(4096, dtype=np.float32)
+            available = mono[start_sample : start_sample + 4096]
+            if available.size:
+                chunk[: available.size] = available
+            magnitude = np.abs(np.fft.rfft(chunk * np.hanning(4096)))
             norm = float(np.linalg.norm(magnitude)) or 1.0
             spectrum_windows[frame_index] = (magnitude / norm).astype(np.float32)
         return spectrum_windows[frame_index]
@@ -462,10 +561,11 @@ def detect_loop_candidates(
                     "length_seconds": round(lag_seconds, 3),
                 }
         if best is not None:
+            best["reliable"] = bool(best["score"] >= 0.35 and lag_seconds >= min_seconds)
             candidates.append(best)
 
     if not candidates:
-        return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reason": "sem candidato"}]
+        return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reliable": False, "reason": "sem candidato"}]
 
     # Refina para zero crossing (evita clique no corte).
     for candidate in candidates:
@@ -473,7 +573,12 @@ def detect_loop_candidates(
         end = int(candidate["end"])
         candidate["start"] = _snap_zero_crossing(mono, start, sr, direction="forward")
         candidate["end"] = _snap_zero_crossing(mono, end, sr, direction="backward")
-        candidate["length_seconds"] = round((candidate["end"] - candidate["start"]) / sr, 3)
+        if candidate["end"] <= candidate["start"]:
+            continue
+        candidate["end_inclusive"] = int(candidate["end"])
+        candidate["end_exclusive"] = int(candidate["end"]) + 1
+        candidate["length_samples"] = candidate["end_exclusive"] - int(candidate["start"])
+        candidate["length_seconds"] = round(candidate["length_samples"] / sr, 3)
         candidate["start_seconds"] = round(candidate["start"] / sr, 3)
         candidate["end_seconds"] = round(candidate["end"] / sr, 3)
         candidate["seam"] = round(seam_click_metric(mono, candidate["start"], candidate["end"]), 4)
@@ -500,9 +605,15 @@ def _snap_zero_crossing(mono: np.ndarray, index: int, sr: int, direction: str, w
 
 def seam_click_metric(mono: np.ndarray, start: int, end: int) -> float:
     """Métrica de descontinuidade na emenda do loop (0 = perfeita)."""
-    if end <= start + 8 or len(mono) < 16:
+    mono = np.asarray(mono, dtype=np.float32)
+    if end <= start + 8 or len(mono) < 16 or start < 0 or end >= len(mono):
         return 1.0
-    jump = abs(float(mono[end - 1]) - float(mono[start]))
+    # O salto audível é da ÚLTIMA amostra do loop (end é inclusivo) para a
+    # PRIMEIRA amostra reproduzida (start). Também avaliamos a entrada no loop
+    # (intro -> start), que a métrica antiga ignorava.
+    jump_loop = abs(float(mono[end]) - float(mono[start]))
+    jump_entry = abs(float(mono[start]) - float(mono[max(0, start - 1)]))
+    jump = max(jump_loop, jump_entry)
     local = float(np.mean(np.abs(mono[max(0, start - 512) : start + 512]))) + float(
         np.mean(np.abs(mono[max(0, end - 512) : end]))
     )
@@ -521,12 +632,14 @@ def detect_loop(
     candidates = detect_loop_candidates(
         audio, sr, min_seconds=min_seconds, max_seconds=max_seconds, max_candidates=max_candidates
     )
+    reliable = [candidate for candidate in candidates if candidate.get("reliable")]
     return {
         "path": str(wav_path),
         "sample_rate": sr,
         "duration": info.get("duration"),
         "candidates": candidates,
-        "best": candidates[0] if candidates else None,
+        "best": reliable[0] if reliable else None,
+        "reliable": bool(reliable),
     }
 
 
@@ -550,14 +663,27 @@ def measure_audio(audio: np.ndarray, sr: int, *, loop_start: int | None = None, 
         stereo = np.repeat(audio[:, None], 2, axis=1)
     else:
         stereo = audio
+    stereo = np.nan_to_num(np.asarray(stereo, dtype=np.float32))
     mono = np.mean(stereo, axis=1)
     peak = float(np.max(np.abs(stereo))) if stereo.size else 0.0
-    rms = float(np.sqrt(np.mean(mono**2))) if mono.size else 0.0
+    # RMS estéreo = potência média dos canais; a média mono pode cancelar um
+    # par em oposição de fase e reportar silêncio falso.
+    if stereo.size:
+        rms = float(np.sqrt(float(np.mean(np.square(stereo, dtype=np.float64)))))
+    else:
+        rms = 0.0
     clipping = int(np.count_nonzero(np.abs(stereo) >= 0.999))
-    spectrum = np.abs(np.fft.rfft(mono * np.hanning(len(mono)))) if len(mono) > 16 else np.zeros(1)
+    # Espectro de potência: a largura espectral ponderada pela magnitude sofria
+    # influência dos lóbulos laterais da janela (mudava com a duração).
+    spectrum = np.abs(np.fft.rfft(mono * np.hanning(len(mono)))) ** 2 if len(mono) > 16 else np.zeros(1)
     freqs = np.fft.rfftfreq(max(len(mono), 1), d=1.0 / sr)
-    centroid = float((freqs * spectrum).sum() / (float(spectrum.sum()) or 1.0))
-    bandwidth = float(np.sqrt(np.mean((freqs - centroid) ** 2 * spectrum) / (float(spectrum.sum()) or 1.0)))
+    weight = float(spectrum.sum())
+    centroid = float((freqs * spectrum).sum() / weight) if weight > 0 else 0.0
+    # Variância ponderada pela magnitude: sqrt(sum(w*(f-centro)^2)/sum(w)).
+    if weight > 0:
+        bandwidth = float(np.sqrt(float((spectrum * (freqs - centroid) ** 2).sum()) / weight))
+    else:
+        bandwidth = 0.0
     # Correlação estéreo (mono = 1.0; fase invertida = -1.0)
     if stereo.shape[1] == 2:
         left = stereo[:, 0]
@@ -574,8 +700,9 @@ def measure_audio(audio: np.ndarray, sr: int, *, loop_start: int | None = None, 
         "spectral_centroid_hz": round(centroid, 1),
         "spectral_bandwidth_hz": round(bandwidth, 1),
         "stereo_correlation": round(correlation, 3),
-        "dc_offset": round(float(np.mean(mono)), 6),
+        "dc_offset": round(float(np.max(np.abs(np.mean(stereo, axis=0)))), 6),
         "duration_seconds": round(len(mono) / sr, 3),
+        "frames": int(len(mono)),
         "seam_click": (
             round(seam_click_metric(mono, int(loop_start), int(loop_end)), 4)
             if loop_start is not None and loop_end is not None
@@ -617,7 +744,13 @@ def offline_critique(wav_path: Path, brief: Any = None) -> dict[str, Any]:
     score = max(1, min(10, score))
     approved = score >= 7 and not fixes
     measured["loop"] = {"start": loop_start, "end": loop_end}
-    measured["format"] = {"sample_rate": sr, "pcm": smpl is not None}
+    measured["format"] = {
+        "sample_rate": sr,
+        "pcm": smpl is not None,
+        "channels": int(info.get("channels", 2)),
+        "bits": int(info.get("bits", 16)),
+        "frames": int(info.get("frames", measured["frames"])),
+    }
     return {
         "approved": approved,
         "score_1_to_10": score,
@@ -648,35 +781,71 @@ def make_critic_excerpt(
     max_seconds: float = 45.0,
     bitrate: str = "96k",
     sample_rate: int = 22050,
+    loop_start: int | None = None,
+    loop_end: int | None = None,
 ) -> Path:
-    """Converte um trecho em MP3 mono (payload pequeno p/ entrada de áudio)."""
-    ffmpeg = which("ffmpeg")
-    if not ffmpeg:
-        return wav_path
-    out_mp3.parent.mkdir(parents=True, exist_ok=True)
-    result = _run(
-        [
-            ffmpeg,
-            "-y",
-            "-hide_banner",
-            "-i",
-            str(wav_path),
-            "-t",
-            str(float(max_seconds)),
-            "-ac",
-            "1",
-            "-ar",
-            str(int(sample_rate)),
-            "-b:a",
-            bitrate,
-            str(out_mp3),
-        ],
-        timeout=300,
-    )
-    if result.returncode != 0 or not out_mp3.exists():
-        return wav_path
-    return out_mp3
+    """Trecho limitado para o crítico ouvir, incluindo a emenda do loop.
 
+    Para faixas com loop, o trecho é ``[cauda][início do loop]``: o crítico
+    escuta o retorno que o jogador ouvirá. Para one-shot, é o início da faixa.
+    Sem FFmpeg, grava um WAV PCM curto em vez de enviar o arquivo inteiro.
+    """
+    audio, sr, info = read_wav(wav_path)
+    meta = read_metadata(wav_path)
+    smpl = meta.get("smpl") or {}
+    if loop_start is None:
+        loop_start = smpl.get("loop_start")
+    if loop_end is None:
+        loop_end = smpl.get("loop_end")
+    max_frames = max(1, int(float(max_seconds) * sr))
+    total_frames = len(audio)
+    parts: list[np.ndarray] = []
+    has_loop = (
+        loop_start is not None
+        and loop_end is not None
+        and 0 <= int(loop_start) < int(loop_end) < total_frames
+    )
+    if has_loop and (int(loop_end) - int(loop_start) + 1) > max_frames * 0.5:
+        half = max_frames // 2
+        tail_start = max(int(loop_start), int(loop_end) + 1 - half)
+        parts.append(audio[tail_start : int(loop_end) + 1])
+        parts.append(audio[int(loop_start) : int(loop_start) + half])
+    else:
+        parts.append(audio[:max_frames])
+    excerpt = np.concatenate(parts, axis=0)[:max_frames]
+    if len(excerpt) == 0:
+        excerpt = np.zeros((min(2048, total_frames), 2), dtype=np.float32)
+    state_tmp = state_dir() / "tmp"
+    state_tmp.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="critic-", dir=str(state_tmp)) as tmp:
+        short_wav = Path(tmp) / "excerpt.wav"
+        write_wav(short_wav, excerpt, sr)
+        ffmpeg = which("ffmpeg")
+        if ffmpeg:
+            out_mp3.parent.mkdir(parents=True, exist_ok=True)
+            result = _run(
+                [
+                    ffmpeg,
+                    "-y",
+                    "-hide_banner",
+                    "-i",
+                    str(short_wav),
+                    "-ac",
+                    "1",
+                    "-ar",
+                    str(int(sample_rate)),
+                    "-b:a",
+                    bitrate,
+                    str(out_mp3),
+                ],
+                timeout=300,
+            )
+            if result.returncode == 0 and out_mp3.exists():
+                return out_mp3
+        fallback = out_mp3.with_suffix(".wav")
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        write_wav(fallback, excerpt, sr)
+        return fallback
 
 def convert_to_wav(
     in_path: Path,
@@ -734,19 +903,24 @@ def find_soundfont(explicit: str | Path | None = None) -> Path | None:
     """Localiza um .sf2/.sf3: explícito, env, assets/soundfonts ou caminhos comuns."""
     import os
 
+    from .resources import repository_root
+
     if explicit:
         path = Path(explicit).expanduser()
-        if path.exists():
+        if path.is_file():
             return path
         return None
     env_path = os.environ.get("MUSIC_AGENT_SOUNDFONT")
-    if env_path and Path(env_path).expanduser().exists():
+    if env_path and Path(env_path).expanduser().is_file():
         return Path(env_path).expanduser()
-    here = Path(__file__).resolve().parents[2]
-    candidates = list((here / "assets" / "soundfonts").glob("*.sf2")) + list(
-        (here / "assets" / "soundfonts").glob("*.sf3")
-    )
-    candidates += list((Path.cwd() / "soundfonts").glob("*.sf2"))
+    candidates: list[Path] = []
+    root = repository_root()
+    if root is not None:
+        for pattern in ("*.sf2", "*.sf3"):
+            candidates.extend(sorted((root / "assets" / "soundfonts").glob(pattern)))
+    for base in (Path.cwd() / "soundfonts", Path.cwd() / "assets" / "soundfonts"):
+        for pattern in ("*.sf2", "*.sf3"):
+            candidates.extend(sorted(base.glob(pattern)))
     for common in (
         "/usr/share/sounds/sf2/FluidR3_GM.sf2",
         "/usr/share/sounds/sf2/default-GM.sf2",
@@ -764,6 +938,7 @@ def render_with_fluidsynth(
     *,
     sr: int = 44100,
     reverb: bool = True,
+    expected_frames: int | None = None,
 ) -> dict[str, Any]:
     """Renderiza MIDI com FluidSynth (opcional). Devolve aviso se indisponível."""
     fluidsynth = which("fluidsynth")
@@ -803,7 +978,52 @@ def render_with_fluidsynth(
             "stderr_tail": (result.stderr or result.stdout or "")[-500:],
             "output": None,
         }
-    return {"available": True, "output": str(out_wav)}
+    try:
+        audio, actual_sr, info = read_wav(out_wav)
+    except WavError as exc:
+        return {
+            "available": False,
+            "reason": f"fluidsynth gerou WAV inválido: {exc}",
+            "output": None,
+        }
+    frames = int(info.get("frames", len(audio)))
+    resampled = False
+    if expected_frames is not None:
+        expected = int(expected_frames)
+        if frames < expected:
+            audio = np.pad(audio, ((0, expected - frames), (0, 0)))
+        elif frames > expected:
+            audio = audio[:expected]
+        if len(audio) != frames:
+            write_wav(out_wav, audio, int(actual_sr))
+            frames = len(audio)
+        resampled = True
+    return {
+        "available": True,
+        "output": str(out_wav),
+        "sample_rate": int(actual_sr),
+        "frames": frames,
+        "trimmed_or_padded": resampled,
+        "soundfont": str(soundfont),
+    }
+
+
+def soundfont_info(path: Path) -> dict[str, Any]:
+    """Identidade verificável do SoundFont fornecido pelo usuário (sem baixar)."""
+    import hashlib
+
+    source = Path(path)
+    digest = hashlib.sha256()
+    with source.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return {
+        "path": str(source),
+        "name": source.name,
+        "bytes": source.stat().st_size,
+        "sha256": digest.hexdigest(),
+        "license": "fornecida pelo usuário; verifique a licença da distribuição exata",
+    }
 
 
 # ---------------------------------------------------------------------------

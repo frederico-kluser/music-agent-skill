@@ -9,10 +9,20 @@
       "mode": "phrygian_dominant",
       "bpm": 156,
       "beats_per_bar": 4,
-      "tags": ["boss", "8bit", "final", "batalha", "nes"],
+      "tags": [
+        "boss",
+        "8bit",
+        "final",
+        "batalha",
+        "nes"
+      ],
       "symbolic_prompt": "Componha um tema de chefe final em estilo NES 8-bit estrito (Ricoh 2A03), 156 BPM, compasso 4/4, modo Fá# Frígio Dominante (tônica F#). Estrutura: intro dramática de 2 compassos com golpe de bateria e escala descendente, seguida de um loop de 16 compassos de alta adrenalina. Pulse 1 (duty 25%) conduz a melodia heroica e cortante com síncopes; Pulse 2 (duty 12,5%) executa arpejos rápidos de semicolcheias em tríades menores e meio-diminutas, simulando acordes; Triangle toca baixo contínuo de colcheias pulsantes entre 36 e 52; Noise faz caixa seca nos tempos 2 e 4 e viradas de bateria a cada 4 compassos. Todas as notas devem pertencer à escala, sem sobreposição em cada canal monofônico, e o loop deve emendar sem silêncio no compasso 17.",
       "neural_prompt": "Epic final boss battle theme in strict 8-bit NES style, 156 BPM, 4/4, F# Phrygian dominant. Dramatic 2-bar intro with a heavy drum hit and a descending scale, then a 16-bar high-adrenaline loop. Cutting 25% pulse lead melody with syncopation, rapid 12.5% pulse arpeggios implying minor chords, continuous triangle bass on eighths, dry noise snare on beats 2 and 4 with a fill every 4 bars. Instrumental only, no vocals, loopable, harsh chiptune energy, no modern production or reverb.",
-      "notes": "O frígio dominante entrega o b2 (G natural) como tensão imediata e a terça maior (A#) como agressividade de vilão; 156 BPM fica na faixa do arquétipo de chefe sinistro do guia. Os arpejos no Pulse 2 substituem os acordes impossíveis no chip e a caixa seca mantém a leitura rítmica."
+      "notes": "O frígio dominante entrega o b2 (G natural) como tensão imediata e a terça maior (A#) como agressividade de vilão; 156 BPM fica na faixa do arquétipo de chefe sinistro do guia. Os arpejos no Pulse 2 substituem os acordes impossíveis no chip e a caixa seca mantém a leitura rítmica.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 16,
+      "beat_unit": 4
     },
     {
       "id": "vila-camadas-16bit",
@@ -22,10 +32,20 @@
       "mode": "dorian",
       "bpm": 108,
       "beats_per_bar": 4,
-      "tags": ["vila", "16bit", "snes", "layered", "exploracao"],
-      "symbolic_prompt": "Componha um tema de vila costeira em estilo SNES 16-bit (SPC700), 108 BPM, compasso 4/4, Ré Dórico com passagens lídias na ponte. Divida explicitamente em três camadas sincronizadas de 8 compassos para crossfade na engine: camada exploration com harpa dedilhada (programa GM 46) e baixo quente (33); camada tension adicionando cordas em pizzicato (48) e contramelodia de flauta (73); camada combat adicionando tímpanos (pista de percussão, programa 47) e trompas no contratempo (60). Mantenha no máximo 6 pistas GM e polifonia máxima de 8 vozes simultâneas, com intro de 2 compassos e loop de 8 compassos; a harpa deve preencher todos os compassos com arpejos monofônicos.",
-      "neural_prompt": "Warm 16-bit SNES-style JRPG village theme, 108 BPM, 4/4, D Dorian with a Lydian bridge. Plucked harp arpeggios, warm finger bass, pizzicato strings, airy flute countermelody, distant French horns and soft timpani swells. Three synchronized 8-bar stems designed for crossfade (exploration, tension, combat), gentle soft hardware echo, intimate and nostalgic mood. Instrumental only, no vocals, loopable.",
-      "notes": "O guia pede três camadas verticais sincronizadas e no máximo 8 vozes no SPC700; a instrumentação segue a paleta SNES auditada (harpa, flauta, cordas, trompa, baixo elétrico). O dórico sustenta a melancolia resoluta da vila enquanto o baixo quente e a harpa carregam a sensação de lar."
+      "tags": [
+        "vila",
+        "16bit",
+        "snes",
+        "layered",
+        "exploracao"
+      ],
+      "symbolic_prompt": "Componha um tema de vila costeira em estilo SNES 16-bit (SPC700), 108 BPM, compasso 4/4, Ré Dórico. Divida explicitamente em três camadas sincronizadas de 8 compassos para crossfade na engine: camada exploration com harpa dedilhada (programa GM 46) e baixo quente (33); camada tension adicionando cordas em pizzicato (48) e contramelodia de flauta (73); camada combat adicionando tímpanos (pista de percussão, programa 47) e trompas no contratempo (60). Mantenha no máximo 6 pistas GM e polifonia máxima de 8 vozes simultâneas, com intro de 2 compassos e loop de 8 compassos; a harpa deve preencher todos os compassos com arpejos monofônicos.",
+      "neural_prompt": "Warm 16-bit SNES-style JRPG village theme, 108 BPM, 4/4, D Dorian with modal color. Plucked harp arpeggios, warm finger bass, pizzicato strings, airy flute countermelody, distant French horns and soft timpani swells. Three synchronized 8-bar stems designed for crossfade (exploration, tension, combat), gentle soft hardware echo, intimate and nostalgic mood. Instrumental only, no vocals, loopable.",
+      "notes": "O guia pede três camadas verticais sincronizadas e no máximo 8 vozes no SPC700; a instrumentação segue a paleta SNES (harpa, flauta, cordas, trompa, baixo). O contrato atual tem tônica/modo globais: não há ponte modal separada, então a variação fica dentro do Ré Dórico.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "fase-cyberpunk-fm",
@@ -35,10 +55,20 @@
       "mode": "minor",
       "bpm": 136,
       "beats_per_bar": 4,
-      "tags": ["cyberpunk", "fm", "genesis", "acao", "16bit"],
+      "tags": [
+        "cyberpunk",
+        "fm",
+        "genesis",
+        "acao",
+        "16bit"
+      ],
       "symbolic_prompt": "Componha uma fase de ação cyberpunk em estilo Sega Genesis (YM2612 FM + PSG), 136 BPM, compasso 4/4, Mi menor. Estrutura: intro de 2 compassos com riser de bateria e loop de 8 compassos. Baixo slap FM (programa GM 36) funkeiro e sincopado em semicolcheias como espinha dorsal; brass FM (62) em acentos no contratempo; lead FM (81) agressivo com frases curtas e pontuais; sinos cristalinos (14) em arpejos cintilantes; e-piano (4) em acordes rítmicos; bateria seca com bumbo 36, caixa 38 e chimbal 42, com sensação de caixa com gate. Duas camadas adaptativas (exploration e combat): a combat adiciona lead, brass e bateria cheia sobre a base.",
       "neural_prompt": "16-bit Sega Genesis YM2612 FM synthesis action stage theme at 136 BPM in E Minor. Aggressive FM slap bass playing funky syncopated 16th-note grooves, punchy brassy FM synth leads, shimmering bell arpeggios, crisp lo-fi 8-bit DAC drum kit with gated snare feel. High energy, nocturnal neon street vibe like early 90s beat-em-ups. Instrumental only, no vocals, tight rhythmic structure suitable for looping.",
-      "notes": "O guia associa a estética FM a linhas de slap bass metálico, metais brilhantes, sinos cristalinos e bateria seca com ataque agressivo. O modo menor com 136 BPM equilibra adrenalina de beat-em-up e controle de loop."
+      "notes": "O guia associa a estética FM a linhas de slap bass metálico, metais brilhantes, sinos cristalinos e bateria seca com ataque agressivo. O modo menor com 136 BPM equilibra adrenalina de beat-em-up e controle de loop.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "tema-principal-concept-art",
@@ -48,10 +78,20 @@
       "mode": "lydian",
       "bpm": 96,
       "beats_per_bar": 3,
-      "tags": ["tema-principal", "concept-art", "orchestral", "lyria", "neural"],
-      "symbolic_prompt": "Componha um tema principal instrumental de 2 minutos inspirado na concept art anexada, em estilo orquestral de câmara, 96 BPM, sensação de valsa em 3/4, Dó Lídio transitando para Lá menor. Estrutura: intro de 8 compassos só com caixinha de música em arpejos suaves e pad atmosférico; seção A de 16 compassos com violoncelo e violão acústico carregando um leitmotiv memorável de 4 notas; seção B de 16 compassos com cordas de câmara quentes em arpejos e notas longas, contramelodia de trompa, baixo de violoncelo e tímpano discreto; ponte de 8 compassos com harpa reflexiva retornando com limpeza à energia inicial. Sem vozes, servindo como loop com intro de 8 compassos e loop de 16 compassos.",
-      "neural_prompt": "Compose a 2-minute instrumental main theme inspired by the attached game concept art. 96 BPM, 3/4 waltz-like feel in C Lydian transitioning to A Minor. Structure: intro of 8 bars with solo music box and soft atmospheric pad; Section A of 16 bars with intimate cello and acoustic guitar carrying a memorable 4-note leitmotif; Section B of 16 bars with full warm chamber strings, French horn countermelody and subtle timpani swell; bridge of 8 bars with quiet harp reflection returning cleanly to the opening energy. No vocals, studio acoustic clarity, loopable.",
-      "notes": "Único tema da biblioteca desenhado para a via neural pura por causa do vínculo com a imagem; o lídio entrega a quarta aumentada de maravilhamento e o 3/4 aproxima do arquétipo de mundo celestial do guia."
+      "tags": [
+        "tema-principal",
+        "concept-art",
+        "orchestral",
+        "lyria",
+        "neural"
+      ],
+      "symbolic_prompt": "Componha um tema principal instrumental de 90 segundos (48 compassos) inspirado na concept art anexada, em estilo orquestral de câmara, 96 BPM, sensação de valsa em 3/4, Dó Lídio. Estrutura: intro de 8 compassos só com caixinha de música em arpejos suaves e pad atmosférico; seção A de 16 compassos com violoncelo e violão acústico carregando um leitmotiv memorável de 4 notas; seção B de 16 compassos com cordas de câmara quentes em arpejos e notas longas, contramelodia de trompa, baixo de violoncelo e tímpano discreto; ponte de 8 compassos com harpa reflexiva retornando com limpeza à energia inicial. Sem vozes, com intro de 8 compassos e loop de 40 compassos (o restante da peça é a volta ao início).",
+      "neural_prompt": "Compose a 90-second (48-bar) instrumental main theme inspired by the attached game concept art. 96 BPM, 3/4 waltz-like feel in C Lydian. Structure: intro of 8 bars with solo music box and soft atmospheric pad; Section A of 16 bars with intimate cello and acoustic guitar carrying a memorable 4-note leitmotif; Section B of 16 bars with full warm chamber strings, French horn countermelody and subtle timpani swell; bridge of 8 bars with quiet harp reflection; the bridge stays in C Lydian and returns cleanly to the opening energy. No vocals, studio acoustic clarity, loopable.",
+      "notes": "Único tema da biblioteca desenhado para a via neural pura por causa do vínculo com a imagem. Em 96 BPM e 3/4, 48 compassos duram 90 s (2 min exigiria 64 compassos). O contrato tem uma tônica/modo globais: a peça permanece em Dó Lídio, sem modular para Lá menor.",
+      "loop_type": "loop",
+      "intro_bars": 8,
+      "loop_bars": 40,
+      "beat_unit": 4
     },
     {
       "id": "menu-principal-8bit",
@@ -61,10 +101,20 @@
       "mode": "major",
       "bpm": 112,
       "beats_per_bar": 4,
-      "tags": ["menu", "8bit", "heroico", "interface", "nes"],
+      "tags": [
+        "menu",
+        "8bit",
+        "heroico",
+        "interface",
+        "nes"
+      ],
       "symbolic_prompt": "Componha um tema de menu principal em NES 8-bit, 112 BPM, compasso 4/4, Dó maior. Intro de 2 compassos com fanfarra curta e loop de 8 compassos que nunca cansa. Pulse 1 (duty 25%) toca um motivo memorável de quatro notas ascendentes sobre a tônica, a terça e a quinta, sempre diatônico; Pulse 2 (duty 12,5%) faz eco da melodia atrasado em uma colcheia e arpejos de tríades; Triangle executa baixo saltitante de colcheias entre 36 e 52; Noise faz a bateria marcial com caixa nos tempos 2 e 4 e virada a cada quatro compassos. Todas as notas na escala de Dó maior, canais monofônicos sem sobreposição.",
       "neural_prompt": "Heroic 8-bit NES menu theme, 112 BPM, 4/4, C major. Bright 25% pulse fanfare with a memorable four-note ascending motif, 12.5% pulse echo a beat behind, bouncy triangle bass on eighths and light military noise snare. Short 2-bar intro then an 8-bar loop, reassuring and adventurous, instrumental only, no vocals, pure chiptune, loopable menu music.",
-      "notes": "O arquétipo de menu pede motivo memorável e baixo saltitante; 112 BPM e Dó maior cabem na faixa do Jônio do guia. O eco atrasado no Pulse 2 é a solução 2A03 clássica para dar corpo sem violar canais."
+      "notes": "O arquétipo de menu pede motivo memorável e baixo saltitante; 112 BPM e Dó maior cabem na faixa do Jônio do guia. O eco atrasado no Pulse 2 é a solução 2A03 clássica para dar corpo sem violar canais.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "vitoria-one-shot",
@@ -74,10 +124,20 @@
       "mode": "major",
       "bpm": 132,
       "beats_per_bar": 4,
-      "tags": ["vitoria", "one-shot", "jingle", "8bit", "fanfarra"],
+      "tags": [
+        "vitoria",
+        "one-shot",
+        "jingle",
+        "8bit",
+        "fanfarra"
+      ],
       "symbolic_prompt": "Componha uma fanfarra de vitória one-shot de 4 compassos em NES 8-bit, 132 BPM, compasso 4/4, Fá maior, SEM loop e SEM tags de repetição. Pulse 1 (duty 25%) sobe em arpejo de tríade pela tônica, terça e quinta e resolve em nota longa; Pulse 2 (duty 12,5%) dobra a fanfarra uma oitava acima e preenche o último compasso com um trinado rápido; Triangle toca o baixo (fundamental) entre 36 e 52 nos dois primeiros compassos; Noise faz rufo de bateria com caixa que cresce e termina em golpe seco no compasso 4. A peça deve começar e terminar no tempo exato de 4 compassos, pronta para tocar uma única vez.",
       "neural_prompt": "Short 8-bit NES victory fanfare jingle, 132 BPM, 4/4, F major. Bright pulse brass-like arpeggio rising to a triumphant sustained note, doubled an octave above, ending with a fast trill and a clean snare roll plus final hit. Exactly 4 bars, no loop, one-shot, instrumental only, no vocals, classic chiptune celebration.",
-      "notes": "O guia recomenda peças de 2 a 4 compassos, one-shot e sem tags para vitória; 4 compassos com rufo de caixa funcionam como arquivo avulso em audio/me no RPG Maker ou com Loop desligado no Godot."
+      "notes": "O guia recomenda peças de 2 a 4 compassos, one-shot e sem tags para vitória; 4 compassos com rufo de caixa funcionam como arquivo avulso em audio/me no RPG Maker ou com Loop desligado no Godot.",
+      "loop_type": "one_shot",
+      "intro_bars": 0,
+      "loop_bars": 4,
+      "beat_unit": 4
     },
     {
       "id": "game-over-one-shot",
@@ -87,10 +147,20 @@
       "mode": "harmonic_minor",
       "bpm": 84,
       "beats_per_bar": 4,
-      "tags": ["game-over", "one-shot", "derrota", "jingle", "8bit"],
+      "tags": [
+        "game-over",
+        "one-shot",
+        "derrota",
+        "jingle",
+        "8bit"
+      ],
       "symbolic_prompt": "Componha um jingle de game over one-shot de 4 compassos em NES 8-bit, 84 BPM, compasso 4/4, Lá menor harmônica, SEM loop. Pulse 1 (duty 25%) desce da tônica em graus conjuntos até a nota mais grave do registro com pausa expressiva no compasso 4; Pulse 2 (duty 12,5%) sustenta uma quinta diminuta dissonante e arpejos quebrados ao fundo por dois compassos; Triangle faz o baixo cair em dois golpes graves entre 36 e 52 e depois silencia; Noise faz a bateria mínima com apenas uma batida seca e um último ruído curto de queda. As notas devem pertencer à escala de Lá menor harmônica, e o silêncio final é parte do jingle.",
       "neural_prompt": "Somber 8-bit NES game over jingle, 84 BPM, 4/4, A harmonic minor. Falling pulse melody with a long final rest, dissonant diminished fifth drone underneath, two low triangle thuds and a single dry noise hit that decays into silence. Exactly 4 bars, one-shot, no loop, instrumental only, no vocals, melancholic 8-bit defeat.",
-      "notes": "A menor harmônica é a escolha do guia para derrota; o final em silêncio evita que o motor reative o jingle e reforça a sensação de encerramento."
+      "notes": "A menor harmônica é a escolha do guia para derrota; o final em silêncio evita que o motor reative o jingle e reforça a sensação de encerramento.",
+      "loop_type": "one_shot",
+      "intro_bars": 0,
+      "loop_bars": 4,
+      "beat_unit": 4
     },
     {
       "id": "masmorra-antiga",
@@ -100,10 +170,20 @@
       "mode": "phrygian",
       "bpm": 96,
       "beats_per_bar": 4,
-      "tags": ["masmorra", "dungeon", "snes", "sombrio", "exploracao"],
+      "tags": [
+        "masmorra",
+        "dungeon",
+        "snes",
+        "sombrio",
+        "exploracao"
+      ],
       "symbolic_prompt": "Componha um tema de exploração de masmorra em estilo SNES 16-bit, 96 BPM, compasso 4/4, Fá Frígio. Intro de 2 compassos com drone grave e loop de 8 compassos. Camada exploration: coro em pad distante (programa GM 52) e harpa em arpejos lentos e escuros (46), com baixo elétrico (33) em ostinato; camada tension: cordas col legno e frases de flauta (73) em intervalos de segunda menor; camada combat: percussão grave (pista de percussão, programa 47) e trompa (60) em acentos. No máximo 8 vozes simultâneas, eco de hardware curto e todas as notas na escala de Fá frígio.",
       "neural_prompt": "Dark 16-bit SNES dungeon exploration theme, 96 BPM, 4/4, F Phrygian. Low choir pad, slow ominous harp arpeggios, electric bass ostinato, col legno strings, minor-second flute phrases, deep percussion and distant French horn accents. Layered stems for exploration, tension and combat, soft hardware echo, claustrophobic and ancient atmosphere. Instrumental only, no vocals, loopable.",
-      "notes": "O frígio é o modo mais sombrio antes do lócrio na tabela do guia e evoca ruínas e catacumbas. 96 BPM mantém o ritmo de caminhada exploratória sem pressa."
+      "notes": "O frígio é o modo mais sombrio antes do lócrio na tabela do guia e evoca ruínas e catacumbas. 96 BPM mantém o ritmo de caminhada exploratória sem pressa.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "floresta-antiga",
@@ -113,10 +193,20 @@
       "mode": "dorian",
       "bpm": 104,
       "beats_per_bar": 4,
-      "tags": ["floresta", "natureza", "snes", "exploracao", "dorian"],
+      "tags": [
+        "floresta",
+        "natureza",
+        "snes",
+        "exploracao",
+        "dorian"
+      ],
       "symbolic_prompt": "Componha um tema de floresta antiga em estilo SNES 16-bit, 104 BPM, compasso 4/4, Ré Dórico. Intro de 2 compassos com harpa e loop de 8 compassos. Flauta (programa GM 73) canta a melodia principal com frases de quatro compassos; harpa (46) preenche com arpejos dedilhados; cordas (48) sustentam um pad quente; baixo elétrico (33) caminha em notas longas; coro (52) aparece como textura etérea; percussão leve (pista de percussão, programa 47) marca apenas as transições. Camadas exploration e tension para crossfade, máximo de 8 vozes, reverb de hardware curto, notas estritamente no Ré Dórico.",
       "neural_prompt": "Enchanting 16-bit SNES ancient forest theme, 104 BPM, 4/4, D Dorian. Flute melody with four-bar phrases, plucked harp arpeggios, warm string pad, long electric bass notes, ethereal choir texture and sparse deep percussion on transitions. Layered exploration and tension stems, soft hardware reverb, mystical but hopeful woodland mood. Instrumental only, no vocals, loopable.",
-      "notes": "O dórico é o modo do guia para floresta antiga; o IV maior embutido no modo dá o sopro de esperança sob a melancolia. A paleta evita instrumentos de ataque duro para não competir com os SFX de passos."
+      "notes": "O dórico é o modo do guia para floresta antiga; o IV maior embutido no modo dá o sopro de esperança sob a melancolia. A paleta evita instrumentos de ataque duro para não competir com os SFX de passos.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "deserto-catacumbas",
@@ -126,10 +216,20 @@
       "mode": "phrygian",
       "bpm": 144,
       "beats_per_bar": 4,
-      "tags": ["deserto", "fase", "genesis", "fm", "phrygian"],
+      "tags": [
+        "deserto",
+        "fase",
+        "genesis",
+        "fm",
+        "phrygian"
+      ],
       "symbolic_prompt": "Componha uma fase de deserto em estilo Sega Genesis FM, 144 BPM, compasso 4/4, Sol Frígio. Intro de 2 compassos com vento e loop de 8 compassos. Baixo slap FM (programa GM 36) marca ostinato tenso; brass FM (62) responde em blocos curtos; lead FM (81) toca frases árabes em escala frígia com segundas menores e arpejos rápidos; sinos (14) pingam como calor distante; e-piano (4) em acordes secos; bateria com bumbo 36, caixa 38 e chimbal 42 em padrão marcial. Camadas exploration e combat, sem notas fora da escala e com loop sem cortes.",
       "neural_prompt": "16-bit Sega Genesis FM desert stage theme, 144 BPM, 4/4, G Phrygian. Tense FM slap bass ostinato, short brassy FM stabs, exotic lead synth phrases with minor seconds, distant bell shimmer, dry electric piano chords and a marching DAC drum kit. Blistering heat and buried ruins mood, early 90s beat-em-up energy. Instrumental only, no vocals, loopable.",
-      "notes": "O frígio entrega o b2 (Lá bemol) que soa exótico e árido, e 144 BPM coloca a fase na faixa dos 140 a 172 recomendada para deserto e catacumbas no guia."
+      "notes": "O frígio entrega o b2 (Lá bemol) que soa exótico e árido, e 144 BPM coloca a fase na faixa dos 140 a 172 recomendada para deserto e catacumbas no guia.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "horror-cosmico",
@@ -139,10 +239,20 @@
       "mode": "locrian",
       "bpm": 64,
       "beats_per_bar": 5,
-      "tags": ["horror", "cosmico", "locrian", "orquestral", "abismo"],
+      "tags": [
+        "horror",
+        "cosmico",
+        "locrian",
+        "orquestral",
+        "abismo"
+      ],
       "symbolic_prompt": "Componha um tema de horror cósmico em estilo orquestral sombrio, 64 BPM, compasso 5/4, Si Lócrio. Intro livre de 4 compassos com drone de cordas graves e loop de 8 compassos. Cordas (programa GM 48) sustentam notas longas com trítonos e segundas menores; coro (52) sussurra acordes imóveis; tímpano (pista de percussão, programa 47) bate raramente como batimento cardíaco; flauta (73) e clarinete do banco GM aparecem em arpejos dissonantes e agudos quando a tensão sobe; o baixo (contrabaixo) sustenta um drone grave e imóvel; nenhum ritmo de bateria regular. Camadas exploration e tension; dinâmica quase estática, sem resolução harmônica e com loop contínuo.",
       "neural_prompt": "Cosmic horror orchestral ambient theme, 64 BPM, 5/4, B Locrian. Sustained low strings with tritones and minor seconds, immobile whispered choir clusters, rare timpani hits like a heartbeat, high dissonant flute and clarinet lines that appear and vanish. No regular drum groove, no harmonic resolution, vast and formless abyss atmosphere. Instrumental only, no vocals (wordless choir texture allowed), loopable.",
-      "notes": "O lócrio é o modo mais instável do guia e o 5/4 remove o pulso previsível, essencial para medo cósmico. A ausência de bateria regular evita que o jogador antecipe a música."
+      "notes": "O lócrio é o modo mais instável do guia e o 5/4 remove o pulso previsível, essencial para medo cósmico. A ausência de bateria regular evita que o jogador antecipe a música.",
+      "loop_type": "loop",
+      "intro_bars": 4,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "mundo-celestial",
@@ -152,10 +262,21 @@
       "mode": "lydian",
       "bpm": 100,
       "beats_per_bar": 3,
-      "tags": ["celestial", "magia", "lydian", "snes", "exploracao", "valseado"],
+      "tags": [
+        "celestial",
+        "magia",
+        "lydian",
+        "snes",
+        "exploracao",
+        "valseado"
+      ],
       "symbolic_prompt": "Componha um tema de mundo celestial em estilo SNES 16-bit, 100 BPM, compasso 3/4, Lá Lídio. Intro de 2 compassos com harpa em glissando e loop de 8 compassos. Harpa (programa GM 46) em arpejos cintilantes de colcheias em todos os compassos; flauta (73) conduz melodia flutuante de frases longas; coro (52) em pad etéreo; cordas (48) em contracanto suave; baixo elétrico (33) caminha em negas; percussão leve (pista de percussão, programa 47) apenas em pontos de respiração. Camadas exploration e tension, máximo de 8 vozes, eco de hardware médio e notas apenas na escala de Lá lídio.",
       "neural_prompt": "Ethereal 16-bit SNES celestial realm theme, 100 BPM, 3/4, A Lydian. Sparkling harp arpeggios on eighths, floating flute melody with long phrases, soft choir pad, gentle string counterpoint, half-note electric bass and sparse deep percussion only at breathing points. Layered exploration and tension stems, medium hardware echo, magical and weightless flight feeling. Instrumental only, no vocals (wordless choir allowed), loopable.",
-      "notes": "O lídio é o modo do guia para magia e voo; o compasso 3/4 dá leveza de valsa e o baixo em negas sustenta sem pesar. A harpa preenche todos os compassos para manter continuidade durante o voo."
+      "notes": "O lídio é o modo do guia para magia e voo; o compasso 3/4 dá leveza de valsa e o baixo em negas sustenta sem pesar. A harpa preenche todos os compassos para manter continuidade durante o voo.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "overworld-aventura",
@@ -165,10 +286,20 @@
       "mode": "mixolydian",
       "bpm": 128,
       "beats_per_bar": 4,
-      "tags": ["overworld", "aventura", "snes", "mixolydian", "exploracao"],
+      "tags": [
+        "overworld",
+        "aventura",
+        "snes",
+        "mixolydian",
+        "exploracao"
+      ],
       "symbolic_prompt": "Componha um tema de overworld em estilo SNES 16-bit, 128 BPM, compasso 4/4, Sol Mixolídio. Intro de 2 compassos com fanfarra de trompas e loop de 8 compassos propulsivo. Trompa (programa GM 60) e flauta (73) dobram a melodia da aventura; harpa (46) faz arpejos de acompanhamento; cordas (48) em contracanto; baixo elétrico (33) com colcheias caminhantes; percussão (programa 47) em marcha leve. Camada combat adiciona percussão marcial e dobra de metais. Todas as notas no Sol Mixolídio, máximo de 8 vozes e loop sem cortes de eco.",
       "neural_prompt": "16-bit SNES JRPG overworld adventure theme at 128 BPM in G Mixolydian, 4/4. Propulsive walking bass, soaring French horn and flute melody, sparkling harp arpeggios, warm string counterpoint and a light marching percussion pulse. Optimistic travel energy, combat layer adds martial drums and brass doubling. Instrumental only, no vocals, loopable, classic 90s adventure sound.",
-      "notes": "O mixolídio (7ª menor sobre tônica maior) é a receita de otimismo propulsivo do guia para overworld; 128 BPM fica no centro da faixa 120 a 138 recomendada."
+      "notes": "O mixolídio (7ª menor sobre tônica maior) é a receita de otimismo propulsivo do guia para overworld; 128 BPM fica no centro da faixa 120 a 138 recomendada.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "mercado-vila-noturna",
@@ -178,10 +309,21 @@
       "mode": "major",
       "bpm": 112,
       "beats_per_bar": 6,
-      "tags": ["mercado", "vila", "noturna", "snes", "6-8", "pacato"],
-      "symbolic_prompt": "Componha um tema acolhedor de mercado noturno em estilo SNES 16-bit, 112 BPM, compasso 6/8, Ré Maior, com groove de valsa ternária. Intro de 2 compassos e loop de 8 compassos. Harpa (programa GM 46) dedilha arpejos ternários; flauta (73) canta uma melodia simples e repetível; cordas (48) fazem colcheias em pizzicato; baixo elétrico (33) marca a primeira e a quarta colcheia de cada compasso; percussão leve (pista de percussão, programa 47) apenas no contratempo; trompa (60) responde à flauta em terças. Máximo de 8 vozes e notas apenas na escala de Ré maior, pronta para loop de fundo sem cansar.",
+      "tags": [
+        "mercado",
+        "vila",
+        "noturna",
+        "snes",
+        "6-8",
+        "pacato"
+      ],
+      "symbolic_prompt": "Componha um tema acolhedor de mercado noturno em estilo SNES 16-bit, 112 BPM, compasso 6/8, Ré Maior, com groove ternário. Intro de 2 compassos e loop de 8 compassos. Harpa (programa GM 46) dedilha arpejos ternários; flauta (73) canta uma melodia simples e repetível; cordas (48) fazem colcheias em pizzicato; baixo elétrico (33) marca a primeira e a quarta colcheia de cada compasso; percussão leve (pista de percussão, programa 47) apenas no contratempo; trompa (60) responde à flauta em terças. Máximo de 8 vozes e notas apenas na escala de Ré maior, pronta para loop de fundo sem cansar.",
       "neural_prompt": "Cozy 16-bit SNES night market theme, 112 BPM, 6/8, D major. Ternary waltz-like groove with plucked harp arpeggios, simple memorable flute melody, pizzicato string eighths, warm electric bass on the first and fourth eighths of the bar, light percussion on offbeats and French horn answers in thirds. Warm lantern light, friendly merchants and a safe resting place mood. Instrumental only, no vocals, seamless loop.",
-      "notes": "O 6/8 diferencia o mercado da fanfarra de menu e o Ré maior mantém a vila como espaço seguro, conforme o arquétipo de vila e menu do guia."
+      "notes": "O 6/8 diferencia o mercado da fanfarra de menu e o Ré maior mantém a vila como espaço seguro, conforme o arquétipo de vila e menu do guia.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 8
     },
     {
       "id": "batalha-final-16bit",
@@ -191,10 +333,20 @@
       "mode": "minor",
       "bpm": 148,
       "beats_per_bar": 4,
-      "tags": ["batalha", "final", "snes", "epico", "combat"],
+      "tags": [
+        "batalha",
+        "final",
+        "snes",
+        "epico",
+        "combat"
+      ],
       "symbolic_prompt": "Componha um tema de batalha final épica em estilo SNES 16-bit, 148 BPM, compasso 4/4, Lá Menor Natural, progressão i - VI - VII - i. Intro de 2 compassos com tímpano e loop de 8 compassos. Cordas (programa GM 48) em semicolcheias de ostinato e arpejos rápidos; baixo elétrico (33) dobrando o ostinato; trompa (60) e flauta (73) em contramelodia heroica; coro (52) em acordes de sustentação; tímpano (pista de percussão, programa 47) em golpes sincopados; percussão marcial na camada combat. Máximo de 8 vozes, dinâmica crescente do compasso 1 ao 8 e loop que devolve a tensão ao início.",
       "neural_prompt": "Epic 16-bit SNES final battle theme, 148 BPM, 4/4, A natural minor with the i-VI-VII-i progression. Sixteenth-note string ostinato, electric bass doubling the rhythm, heroic French horn and flute countermelody, sustained choir chords, syncopated timpani and martial percussion in the combat layer. High stakes, rising intensity across eight bars, dramatic loop back to the start. Instrumental only, no vocals (wordless choir allowed), loopable.",
-      "notes": "A progressão i - VI - VII - i é a assinatura de batalha épica do guia; 148 BPM encosta no teto da faixa 132-156 e a instrumentação respeita as 8 vozes do SPC700."
+      "notes": "A progressão i - VI - VII - i é a assinatura de batalha épica do guia; 148 BPM encosta no teto da faixa 132-156 e a instrumentação respeita as 8 vozes do SPC700.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "chefe-segunda-fase",
@@ -204,10 +356,21 @@
       "mode": "phrygian_dominant",
       "bpm": 164,
       "beats_per_bar": 4,
-      "tags": ["boss", "fase-2", "genesis", "fm", "frígio-dominante", "168"],
+      "tags": [
+        "boss",
+        "fase-2",
+        "genesis",
+        "fm",
+        "frígio-dominante",
+        "168"
+      ],
       "symbolic_prompt": "Componha a segunda fase de um chefe em estilo Sega Genesis FM, 164 BPM, compasso 4/4, Dó# Frígio Dominante. Intro de 2 compassos com impacto de FM e loop de 8 compassos. Slap bass FM (programa GM 36) em semicolcheias agressivas; brass (62) dobra o motivo uma oitava abaixo; lead FM (81) toca o leitmotiv uma oitava acima do original e depois em terças; sinos (14) em arpejos rápidos; bateria com bumbo 36, caixa 38 e chimbal 42 dobrada e com viradas a cada 2 compassos. Camadas exploration e combat, notas apenas no Dó# frígio dominante e loop sem silêncio.",
       "neural_prompt": "Second-phase 16-bit Sega Genesis FM boss theme, 164 BPM, 4/4, C# Phrygian dominant. Aggressive 16th-note FM slap bass, brassy stabs doubling the motif an octave down, screaming FM lead restating the leitmotif an octave up and then in thirds, fast shimmering bell arpeggios and a doubled driving DAC drum kit with fills every 2 bars. Desperate final-stand energy, no mercy. Instrumental only, no vocals, loopable.",
-      "notes": "A segunda fase usa o mesmo centro modal da luta, mas sobe o BPM e dobra densidade e oitavas, técnica de escalada que o guia reserva aos chefes. O frígio dominante mantém a cor de vilania da primeira fase."
+      "notes": "A segunda fase usa o mesmo centro modal da luta, mas sobe o BPM e dobra densidade e oitavas, técnica de escalada que o guia reserva aos chefes. O frígio dominante mantém a cor de vilania da primeira fase.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 8,
+      "beat_unit": 4
     },
     {
       "id": "creditos-ending",
@@ -217,10 +380,20 @@
       "mode": "major",
       "bpm": 84,
       "beats_per_bar": 4,
-      "tags": ["creditos", "ending", "orquestral", "emotivo", "reprise"],
+      "tags": [
+        "creditos",
+        "ending",
+        "orquestral",
+        "emotivo",
+        "reprise"
+      ],
       "symbolic_prompt": "Componha um tema de créditos finais em estilo orquestral de câmara, 84 BPM, compasso 4/4, Sol Maior. Intro de 8 compassos com piano solo em arpejos suaves e loop longo de 16 compassos em que o leitmotiv de 4 notas do tema principal retorna em cânone. Piano, harpa, cordas, trompa, flauta, baixo (contrabaixo) e tímpano entram por camadas, uma a cada quatro compassos, até a orquestra cheia e depois recolhem para o piano. Sem vozes, final suspenso que aceita loop contínuo sob os créditos, com reverb longo e notas apenas na escala de Sol maior.",
       "neural_prompt": "Emotional orchestral chamber ending theme for game credits, 84 BPM, 4/4, G major. Solo piano intro, then the four-note main motif returning in canon, with harp, warm strings, French horn, flute and timpani entering one every four bars up to a full ensemble before receding back to piano. Long reverb, hopeful and nostalgic, loopable under rolling credits. Instrumental only, no vocals.",
-      "notes": "O retorno do leitmotiv em cânone fecha a narrativa musical do jogo e o 84 BPM dá espaço para ler os créditos. O Sol maior é o maior grau de abertura diatônica, ideal para fechamento emocional sem tristeza."
+      "notes": "O retorno do leitmotiv em cânone fecha a narrativa musical do jogo e o 84 BPM dá espaço para ler os créditos. O Sol maior é o maior grau de abertura diatônica, ideal para fechamento emocional sem tristeza.",
+      "loop_type": "loop",
+      "intro_bars": 2,
+      "loop_bars": 16,
+      "beat_unit": 4
     },
     {
       "id": "tema-de-pausa",
@@ -230,10 +403,21 @@
       "mode": "major",
       "bpm": 92,
       "beats_per_bar": 4,
-      "tags": ["pausa", "menu", "gameboy", "calmo", "loop-curto", "8bit"],
+      "tags": [
+        "pausa",
+        "menu",
+        "gameboy",
+        "calmo",
+        "loop-curto",
+        "8bit"
+      ],
       "symbolic_prompt": "Componha um tema de pausa em Game Boy DMG (4 canais), 92 BPM, compasso 4/4, Sol Maior, loop curto de 4 compassos sem intro. Pulse 1 (duty 25%) toca uma melodia simples e descendente que cabe no loop; Pulse 2 (duty 12,5%) ecoa a melodia uma colcheia atrás à esquerda e insinua arpejos curtos; Wave RAM faz o baixo nasal entre 36 e 52 em notas longas; Noise faz a bateria suave com apenas duas escovadas por compasso. Use panning rígido: melodia ao centro, eco à esquerda e baixo à direita. Sem sobreposição em canais monofônicos e loop perfeito no compasso 5.",
       "neural_prompt": "Calm 8-bit Game Boy pause theme, 92 BPM, 4/4, G major, tight 4-bar seamless loop without intro. Soft 25% pulse melody, 12.5% pulse echo one eighth note behind panned left, nasal wave-channel bass on long notes panned right and two gentle noise brushes per bar. Relaxed, unobtrusive menu music to sit under the pause screen. Instrumental only, no vocals, loopable.",
-      "notes": "O loop de 4 compassos e o caráter estático cumprem o arquétipo de pausa e menu; o Game Boy é o console certo para um tema curto de interface por causa dos quatro canais e do panning rígido."
+      "notes": "O loop de 4 compassos e o caráter estático cumprem o arquétipo de pausa e menu; o Game Boy é o console certo para um tema curto de interface por causa dos quatro canais e do panning rígido.",
+      "loop_type": "loop",
+      "intro_bars": 0,
+      "loop_bars": 4,
+      "beat_unit": 4
     }
   ]
 }

@@ -10,20 +10,31 @@ import platform
 import sys
 from pathlib import Path
 
-__version__ = "0.1.1"
+__version__ = "0.1.1"  # x-release-please-version
 
-# Raiz do repositório/skill (scripts/music_agent/__init__.py -> raiz).
-SKILL_ROOT = Path(__file__).resolve().parents[2]
-ASSETS_DIR = SKILL_ROOT / "assets"
-REFERENCES_DIR = SKILL_ROOT / "references"
+# Raiz do repositório/skill quando existe (checkout); em wheel instalado a raiz
+# é o próprio pacote e os documentos podem não acompanhar o console script.
+_PACKAGE_ROOT = Path(__file__).resolve().parent
+_REPO_ROOT: Path | None = None
+for _parent in Path(__file__).resolve().parents:
+    if (
+        (_parent / "scripts" / "music_agent") == _PACKAGE_ROOT
+        and (_parent / "SKILL.md").is_file()
+        and (_parent / "pyproject.toml").is_file()
+    ):
+        _REPO_ROOT = _parent
+        break
+SKILL_ROOT = _REPO_ROOT or _PACKAGE_ROOT
+ASSETS_DIR = (SKILL_ROOT / "assets") if (SKILL_ROOT / "assets").is_dir() else (_PACKAGE_ROOT / "data")
+REFERENCES_DIR = (SKILL_ROOT / "references") if (SKILL_ROOT / "references").is_dir() else _PACKAGE_ROOT
 DEFAULT_OUTPUT_DIR = Path.cwd() / "output"
 
 APP_URL = os.environ.get("OPENROUTER_APP_URL", "https://github.com/frederico-kluser/music-agent-skill")
 APP_TITLE = os.environ.get("OPENROUTER_APP_TITLE", "music-agent-skill")
 OPENROUTER_BASE = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 
-MANIFEST_VERSION = 1
-STATE_VERSION = 1
+MANIFEST_VERSION = 2
+STATE_VERSION = 2
 
 
 def _platform_config_dir() -> Path:

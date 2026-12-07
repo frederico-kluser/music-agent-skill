@@ -22,14 +22,14 @@ python scripts/music.py --offline theme "chefe final 8-bit urgente" --stems --en
 python scripts/music.py neural --prompt "harp-led main theme, 96 BPM, C Lydian" --image concept.png
 
 # auditar um blueprint e corrigir automaticamente
-python scripts/music.py validate --blueprint assets/blueprints/example-nes-boss.json --fix --out /tmp/corrigido.json
+python scripts/music.py validate --blueprint scripts/music_agent/data/blueprints/example-nes-boss.json --fix --out /tmp/corrigido.json
 
 # renderizar um blueprint de exemplo
-python scripts/music.py render --blueprint assets/blueprints/example-snes-village.json --out /tmp/vila --stems
+python scripts/music.py render --blueprint scripts/music_agent/data/blueprints/example-snes-village.json --out /tmp/vila --stems
 ```
 
 ## Usar um blueprint como ponto de partida
 
-Os três blueprints em [`../assets/blueprints/`](../assets/blueprints/) são válidos e passam no
+Os três blueprints em [`../scripts/music_agent/data/blueprints/`](../scripts/music_agent/data/blueprints/) são válidos e passam no
 `validate` com nota 97–100. Copie um, ajuste as notas e renderize — é a forma mais rápida de
 compor manualmente com a garantia dos validadores.

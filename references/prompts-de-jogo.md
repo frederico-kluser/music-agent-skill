@@ -5,9 +5,10 @@ o Diretor receber contexto suficiente para decidir **estrutura** (modo, BPM, com
 receber **regras de hardware explícitas** e o Crítico receber a **intenção** para comparar com o resultado.
 
 Todos os prompts vivem em `scripts/music_agent/prompts.py`: `DIRECTOR_INSTRUCTIONS`,
-`composer_instructions(style)`, `CRITIC_PROMPT`/`critic_prompt()`, `repair_prompt()`, `style_guide_text()` e
-`load_prompt_library()`. A biblioteca editável está em `assets/prompts/library.json` (com fallback embutido de
-4 entradas). O guia é a fonte dos quatro modelos clássicos replicados aqui.
+`composer_instructions(style)`, `CRITIC_PROMPT`/`critic_prompt()`, `repair_prompt()` e
+`load_prompt_library()`. A biblioteca é um recurso **empacotado** em
+`scripts/music_agent/data/prompts/library.json` (18 entradas); não há fallback embutido de 4 entradas —
+um pacote sem a biblioteca falha de forma explícita.
 
 ## Camadas de prompt
 
@@ -17,7 +18,7 @@ Todos os prompts vivem em `scripts/music_agent/prompts.py`: `DIRECTOR_INSTRUCTIO
 | **Sistema do Compositor** | converter brief → `CompositionBlueprint` | `composer_instructions(style)` | fixa por estilo |
 | **Prompt do Crítico** | rubric de escuta + contexto do brief + medições | `critic_prompt(style, brief, measured)` | semiestável |
 | **Reparação** | devolver erros de validação e fixes ao Compositor | `repair_prompt(issues, critique)` | dinâmica |
-| **Biblioteca** | prompts prontos por cena/arquétipo | `assets/prompts/library.json` | editável |
+| **Biblioteca** | prompts prontos por cena/arquétipo | `scripts/music_agent/data/prompts/library.json` | empacotado |
 | **Comando de entrada** | descrição livre do usuário | `theme "<descrição>"` | livre |
 
 O Diretor **não** escreve notas; ele decide estilo, modo, BPM, compasso, intro/loop, tônica, progressão e
@@ -33,7 +34,7 @@ O prompt do Diretor (`DIRECTOR_INSTRUCTIONS`) codifica nove decisões objetivas:
 | 1 | **Estilo** | exatamente um de `nes_8bit`, `gb_8bit`, `genesis_16bit`, `snes_16bit`, `orchestral_theme`; se a cena cita console, respeite; senão, escolha pelo arquétipo |
 | 2 | **Modo** | Lídio = celestial/mágico; Jônio = vila/menu/heroico; Mixolídio = aventura/estrada; Dórico = floresta/masmorra; Eólio = batalha/ruínas/drama; Frígio dominante = deserto/chefe; Lócrio = horror; Menor harmônica = derrota; Pentatônica menor = riffs diretos |
 | 3 | **BPM** | batalha 132–156, chefe 140–172, vila/menu 100–124, overworld 120–138, masmorra 95–122, horror 60–85, tema orquestral 80–110; limite global 60–200 |
-| 4 | **Estrutura** | `loop_type='loop'`, `intro_bars=2`, `loop_bars=8` (8-bit/GB) ou 16 (16-bit/temas); vitória/game over/item → `one_shot` com `loop_bars` 2–4 |
+| 4 | **Estrutura** | `loop_type='loop'`, `intro_bars=2`, `loop_bars=8` (8-bit/GB) ou 16 (16-bit/temas); vitória/game over/item → `one_shot` com `loop_bars` 2–8; respeite `beats_per_bar/beat_unit` e barras explícitas |
 | 5 | **Camadas** | `snes_16bit`, `genesis_16bit` e `orchestral_theme` preenchem `adaptive_layers` com `exploration`, `tension`, `combat`; 8-bit deixa vazio |
 | 6 | **Progressão** | cifras romanas relativas ao modo (`i, VI, III, VII` em menor; `I, V, vi, IV` em maior), acidentes `b/#` quando a cor pedir |
 | 7 | **Leitmotiv** | 3 a 6 intervalos em semitons relativos à tônica (ex.: `[0, 4, 7, 12]`), cantável |
@@ -219,10 +220,10 @@ python scripts/music.py prompt-library --json
 python scripts/music.py plan "vila costeira com ruínas antigas, 16-bit" --style snes_16bit --offline
 ```
 
-- `style-guide` imprime, por estilo, chip, pistas/vozes máximas, monofonia, pan, reverb, BPM típico, duties,
-  papéis e modo de camadas (texto de `prompts.style_guide_text()`).
-- `prompt-library` imprime as entradas de `assets/prompts/library.json` (filtra por estilo quando o arquivo
-  tem entradas do estilo).
+- `style-guide` imprime, por estilo, chip, pistas/vozes máximas, monofonia, pan, reverb, papéis e modo de
+  camadas (`--style` filtra um estilo).
+- `prompt-library` imprime as entradas empacotadas em `music_agent/data/prompts/library.json`
+  (18 prompts; `--id` seleciona um).
 - `plan` com `--offline` usa `offline_brief()`; online, usa o Diretor do OpenRouter.
 
 Formato de cada entrada da biblioteca (lida por `load_prompt_library()`):
@@ -236,6 +237,10 @@ Formato de cada entrada da biblioteca (lida por `load_prompt_library()`):
   "mode": "phrygian_dominant",
   "bpm": 156,
   "beats_per_bar": 4,
+  "beat_unit": 4,
+  "intro_bars": 2,
+  "loop_bars": 16,
+  "loop_type": "loop",
   "tags": ["boss", "8bit", "urgente"],
   "symbolic_prompt": "Tema de batalha NES 8-bit estrito, 156 BPM, 4/4, Fá# Frígio dominante...",
   "neural_prompt": "Strict NES 2A03 chiptune boss battle theme at 156 BPM, 4/4, F# Phrygian dominant...",
@@ -243,8 +248,8 @@ Formato de cada entrada da biblioteca (lida por `load_prompt_library()`):
 }
 ```
 
-Se `assets/prompts/library.json` não existir ou estiver inválido, as quatro entradas embutidas em
-`prompts.py` (`_FALLBACK_LIBRARY`) mantêm a skill funcional.
+Se o recurso empacotado não existir ou estiver inválido, `prompt-library`/`doctor` falham com
+diagnóstico explícito (exit 3). O wheel correto inclui `music_agent/data/`.
 
 ## Fontes
 

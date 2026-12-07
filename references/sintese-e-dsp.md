@@ -252,18 +252,18 @@ exporta o OGG (`--no-ogg` desativa).
 | Ruído LFSR | `dsp.render_noise()` | branco (15 bits) ou metálico (93 passos) |
 | FM 4-op | `dsp.render_fm()` | presets `slap_bass`, `fm_brass`, `fm_lead`, `fm_bell`, `fm_epiano`, `fm_pad` |
 | Wavetable/aditiva | `dsp.render_wavetable()` / `dsp.instrument_for()` | strings, flute, harp, musicbox, choir, brass, horn, piano, guitar, organ, timpani, saw_lead, bell |
-| Bateria | `dsp.render_drum()` | kick/snare/toms/hats por faixa de pitch GM |
+| Bateria | `dsp.render_drum()` | família por **nota GM** (36/38/42/46/47/49); percussão afinada é papel `percussion` |
 | Nota isolada | `dsp.render_note()` | decide estilo → gerador correto |
-| Render completo | `dsp.render_composition()` | estéreo float32, `wrap`, stems por camada |
+| Render completo | `dsp.render_composition()` | estéreo float32, `wrap`, referência pré-master e stems por camada |
 | Reverb | `dsp.add_reverb()` | IR sintética; SNES 0,32 s / orquestral 0,9 s |
 | Mistura/pan | `dsp.ROLE_GAIN` / `constant_power_pan()` | ganho por papel |
 | Filtro/lowpass | `dsp.lowpass_fft()` | lowpass do perfil do estilo |
 | Master/limpeza | `normalize_peak`, `soft_clip`, `dc_block` | teto 0,89 + saturação suave |
-| MIDI | `midiio.midi_bytes()` / `midiio.write_midi()` | TPQ 480, intro+loop, stems por camada |
+| MIDI | `midiio.midi_bytes()` / `midiio.write_midi()` | TPQ 480, uma passagem editável, `beat_unit` real, EOT após a grade |
 | FluidSynth (helper opcional) | `audio.render_with_fluidsynth()` | render do MIDI exportado, reverb/chorus |
 | WAV + `smpl` | `wavio.write_wav(..., loop_start, loop_end)` | `loop_end` inclusivo; `cue_markers=True` para Unreal |
 | Leitura e metadados | `wavio.read_wav()` / `wav_info()` / `loop_seconds()` | alimenta `loop` e `critique` |
-| Master LUFS + OGG | `audio.master_and_export_ogg()` | 2 passadas, tags LOOPSTART/LOOPLENGTH |
+| Master LUFS + OGG | `audio.loudnorm_two_pass()` + `audio.export_ogg(..., normalize=False)` | 2 passadas; OGG do master sem segundo loudnorm |
 | Validação musical | `qa.*` | escala, monofonia, vozes, densidade |
 
 ## Armadilhas numéricas

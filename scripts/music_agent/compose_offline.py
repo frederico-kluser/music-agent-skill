@@ -2,9 +2,18 @@
 
 É a espinha dorsal de três coisas: (a) ``--offline`` / CI sem chave; (b) o
 *failsafe* quando o LLM devolve um blueprint inválido depois das reparações; e
-(c) o exemplo didático de como preencher o contrato. A música é gerada com
-teoria musical clássica: motivo (leitmotiv), deslocamento por graus da escala,
-acentos em tons do acorde, baixo e padrões de bateria por arquétipo.
+(c) o exemplo didático de como preencher o contrato.
+
+A música é gerada com teoria musical clássica e respeita a métrica declarada:
+
+* o motivo (``leitmotif_intervals``) é aplicado em **semitons reais** sobre uma
+  âncora de frase, não dividido por dois;
+* fundamental, terça e quinta vêm da função da cifra (não da ordenação de PCs);
+* cada compasso usa a grade do seu numerador/denominador (3/4, 4/4, 5/4, 6/8,
+  7/8) sem vazar ataques para o compasso seguinte;
+* a percussão monofônica preserva bumbo/caixa antes de chimbais;
+* os papéis são limitados aos canais físicos do estilo (nunca ``strings`` num
+  NES, nunca 6 FM + DAC no Genesis).
 """
 
 from __future__ import annotations
@@ -14,49 +23,37 @@ import random
 from dataclasses import dataclass
 from typing import Any
 
-from .qa import chord_tone_pcs, scale_pitch_classes
+from .qa import (
+    chord_root_pc,
+    chord_supported,
+    chord_tone_pcs,
+    snap_pitch_into_range,
+)
 from .schemas import (
     DRUM_MAP,
-    MODES,
+    LAYERS,
+    MODE_PROGRESSIONS,
     NOTE_RANGES,
     ChordBlock,
     CompositionBlueprint,
     MusicalBrief,
     NoteEvent,
+    SchemaError,
     TrackScore,
     clamp,
+    is_layered,
+    quarter_beats_per_bar,
     total_beats,
 )
 
-#: Padrões rítmicos (início, duração) em batidas, por energia.
-RHYTHMS: dict[str, list[list[tuple[float, float]]]] = {
-    "calm": [
-        [(0.0, 2.0), (2.0, 1.0), (3.0, 1.0)],
-        [(0.0, 1.5), (1.5, 1.5), (3.0, 1.0)],
-        [(0.0, 1.0), (1.0, 1.0), (2.0, 2.0)],
-    ],
-    "medium": [
-        [(0.0, 1.0), (1.0, 1.0), (2.0, 0.5), (2.5, 0.5), (3.0, 1.0)],
-        [(0.0, 0.5), (0.5, 0.5), (1.0, 1.0), (2.0, 1.0), (3.0, 1.0)],
-        [(0.0, 1.0), (1.5, 0.5), (2.0, 1.0), (3.0, 0.5), (3.5, 0.5)],
-    ],
-    "energetic": [
-        [(0.0, 0.5), (0.5, 0.5), (1.0, 1.0), (2.0, 0.5), (2.5, 0.5), (3.0, 0.5), (3.5, 0.5)],
-        [(0.0, 0.5), (0.5, 0.5), (1.0, 0.5), (1.5, 0.5), (2.0, 0.5), (2.75, 0.25), (3.0, 1.0)],
-        [(0.0, 1.0), (1.0, 0.5), (1.5, 0.5), (2.0, 0.5), (2.5, 0.5), (3.0, 0.5), (3.5, 0.5)],
-    ],
-    # Boss final/urgência: semicolcheias contínuas para transmitir adrenalina.
-    "frantic": [
-        [(0.0, 0.25), (0.25, 0.25), (0.5, 0.25), (0.75, 0.25), (1.0, 0.5),
-         (1.5, 0.25), (1.75, 0.25), (2.0, 0.25), (2.25, 0.25), (2.5, 0.5), (3.0, 0.5), (3.5, 0.5)],
-        [(0.0, 0.5), (0.5, 0.25), (0.75, 0.25), (1.0, 0.25), (1.25, 0.25), (1.5, 0.5),
-         (2.0, 0.25), (2.25, 0.25), (2.5, 0.25), (2.75, 0.25), (3.0, 0.5), (3.5, 0.5)],
-        [(0.0, 0.25), (0.25, 0.25), (0.5, 0.5), (1.0, 0.25), (1.25, 0.25), (1.5, 0.5),
-         (2.0, 0.5), (2.5, 0.25), (2.75, 0.25), (3.0, 0.25), (3.25, 0.25), (3.5, 0.5)],
-    ],
+#: Unidade rítmica mínima por energia (em semínimas).
+_GRID: dict[str, float] = {
+    "calm": 1.0,
+    "medium": 0.5,
+    "energetic": 0.5,
+    "frantic": 0.25,
 }
 
-#: Energia por modo (usado para escolher ritmo/densidade).
 MODE_ENERGY: dict[str, str] = {
     "major": "medium",
     "minor": "energetic",
@@ -72,48 +69,55 @@ MODE_ENERGY: dict[str, str] = {
 
 
 def _seed(brief: MusicalBrief) -> int:
-    material = f"{brief.title}|{brief.style}|{brief.bpm}|{brief.mode}|{brief.root_midi_pc}".lower()
+    material = (
+        f"{brief.title}|{brief.style}|{brief.bpm}|{brief.mode}|{brief.root_midi_pc}|"
+        f"{brief.beats_per_bar}/{brief.beat_unit}|{brief.loop_type}"
+    ).lower()
     return int(hashlib.sha1(material.encode("utf-8")).hexdigest()[:12], 16)
+
+
+def _safe_pc(pitch: int) -> int:
+    return int(pitch) % 12
 
 
 @dataclass
 class _Harmony:
     brief: MusicalBrief
-    bars: int
-    energy: str
+    qpb: float
 
     def symbol_for_bar(self, bar: int) -> str:
-        progression = self.brief.chord_progression or ["I"]
+        progression = self.brief.chord_progression or list(MODE_PROGRESSIONS[self.brief.mode])
         if self.brief.intro_bars and bar < self.brief.intro_bars:
             return progression[0]
-        loop_bar = bar - self.brief.intro_bars
-        return progression[max(0, loop_bar) % len(progression)]
+        loop_bar = max(0, bar - self.brief.intro_bars)
+        return progression[loop_bar % len(progression)]
+
+    def root_pc_for_bar(self, bar: int) -> int:
+        root = chord_root_pc(self.symbol_for_bar(bar), self.brief.root_midi_pc, self.brief.mode)
+        return int(root) if root is not None else int(self.brief.root_midi_pc)
 
     def tones_for_bar(self, bar: int) -> list[int]:
-        symbol = self.symbol_for_bar(bar)
-        pcs = sorted(chord_tone_pcs(symbol, self.brief.root_midi_pc, self.brief.mode))
-        if not pcs:
-            root = self.brief.root_midi_pc
-            intervals = MODES.get(self.brief.mode, MODES["major"])
-            pcs = sorted({(root + intervals[0]) % 12, (root + intervals[2]) % 12, (root + intervals[4]) % 12})
-        return pcs
+        tones = chord_tone_pcs(
+            self.symbol_for_bar(bar), self.brief.root_midi_pc, self.brief.mode
+        )
+        return sorted(tones)
 
-    def root_for_bar(self, bar: int) -> int:
-        symbol = self.symbol_for_bar(bar)
-        pcs = self.tones_for_bar(bar)
-        if symbol and pcs:
-            return pcs[0]
-        return self.brief.root_midi_pc
+    def assert_supported(self) -> None:
+        for symbol in self.brief.chord_progression:
+            if not chord_supported(symbol, self.brief.mode):
+                raise SchemaError(
+                    f"progressão {self.brief.chord_progression!r} não é representável em {self.brief.mode}",
+                    [{"path": "brief.chord_progression", "message": f"grau inválido: {symbol}"}],
+                )
 
 
-def _nearest_pitch_with_pc(pc: int, target: int) -> int:
-    """Pitch MIDI mais próximo de ``target`` cuja classe é ``pc``."""
-    base = target - (target % 12) + (pc % 12)
+def _nearest_pc(pc: int, target: int, low: int, high: int) -> int:
+    base = int(target) - (int(target) % 12) + (int(pc) % 12)
     candidates = [base - 12, base, base + 12]
-    return min(candidates, key=lambda pitch: (abs(pitch - target), pitch))
+    return int(clamp(min(candidates, key=lambda pitch: (abs(pitch - target), pitch)), low, high))
 
 
-def _fit_range(pitch: int, low: int, high: int) -> int:
+def _fit(pitch: int, low: int, high: int) -> int:
     while pitch < low:
         pitch += 12
     while pitch > high:
@@ -121,24 +125,94 @@ def _fit_range(pitch: int, low: int, high: int) -> int:
     return int(pitch)
 
 
-def _voicing(brief: MusicalBrief, bar: int, harmony: _Harmony, count: int, center: int) -> list[int]:
-    """Escolhe ``count`` notas do acorde perto de ``center`` (sem duplicar classes)."""
+def _chord_voicing(brief: MusicalBrief, harmony: _Harmony, bar: int, count: int, center: int) -> list[int]:
+    """Escolhe ``count`` classes do acorde próximas de ``center`` (sem repetir PC)."""
     pcs = harmony.tones_for_bar(bar)
+    if not pcs:
+        return []
     chosen: list[int] = []
     used: set[int] = set()
-    for index, pc in enumerate(pcs * 2):
-        pitch = _nearest_pitch_with_pc(pc, center + (index % 2) * 12)
-        pitch = _fit_range(pitch, *NOTE_RANGES["pad"])
+    for index, pc in enumerate(pcs):
+        pitch = _nearest_pc(pc, center + (index % 2) * 12, 24, 108)
         if pitch % 12 in used:
             pitch += 12
-            pitch = int(clamp(pitch, 24, 108))
         if pitch % 12 in used:
             continue
         used.add(pitch % 12)
-        chosen.append(pitch)
+        chosen.append(int(clamp(pitch, 24, 108)))
         if len(chosen) >= count:
             break
     return sorted(chosen)
+
+
+# ---------------------------------------------------------------------------
+# Ritmo
+# ---------------------------------------------------------------------------
+
+
+def rhythm_onsets(energy: str, qpb: float, rng: random.Random, variant: int = 0) -> list[tuple[float, float]]:
+    """Gera ``(início, duração)`` dentro de um compasso de ``qpb`` semínimas.
+
+    Os onsets ficam sempre em ``[0, qpb)`` e a soma das durações cobre o
+    compasso; nenhuma nota transborda para o compasso seguinte.
+    """
+    if qpb <= 0:
+        return [(0.0, 0.25)]
+    energy = energy if energy in _GRID else "medium"
+    unit = min(_GRID[energy], qpb)
+    # grade de onsets alinhada à subdivisão, com o último onset sempre antes do fim
+    divisions = max(1, int(round(qpb / unit)))
+    onsets: list[float] = []
+    if energy == "calm":
+        onsets = [0.0]
+        if qpb >= 3:
+            onsets.append(2.0 if qpb >= 4 else 1.0)
+        if qpb - 1.0 > onsets[-1] + 1e-9 and qpb - 1.0 < qpb - 1e-6:
+            onsets.append(round(qpb - 1.0, 6))
+    elif energy == "medium":
+        onsets = [round(index * 1.0, 6) for index in range(int(qpb) + (1 if qpb % 1 else 0))]
+    elif energy == "energetic":
+        onsets = [round(index * 0.5, 6) for index in range(divisions)]
+    else:  # frantic
+        onsets = [round(index * 0.25, 6) for index in range(divisions)]
+    onsets = [value for value in onsets if 0 <= value < qpb - 1e-9]
+    if not onsets:
+        onsets = [0.0]
+    # variação determinística: remove/duplica um onset interno, mantendo o compasso
+    if variant and len(onsets) > 2:
+        if variant % 3 == 0:
+            onsets.pop(rng.randrange(1, len(onsets)))
+        elif variant % 3 == 1:
+            candidate = onsets[rng.randrange(0, len(onsets))]
+            shifted = candidate + 0.5
+            if shifted < qpb - 1e-9 and shifted not in onsets:
+                onsets.append(round(shifted, 6))
+                onsets.sort()
+        else:
+            onsets = onsets[::2] or [0.0]
+    if variant % 2 == 1 and qpb - 1.0 >= 0 and (qpb - 1.0) not in onsets and qpb >= 2:
+        onsets.append(round(qpb - 1.0, 6))
+        onsets = sorted(set(onsets))
+    result: list[tuple[float, float]] = []
+    for index, start in enumerate(onsets):
+        end = onsets[index + 1] if index + 1 < len(onsets) else qpb
+        duration = max(0.0625, round(end - start, 6))
+        if start + duration > qpb + 1e-9:
+            duration = max(0.0625, round(qpb - start, 6))
+        result.append((start, duration))
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Melodia, baixo e percussão
+# ---------------------------------------------------------------------------
+
+
+def _phrase_anchor(brief: MusicalBrief, bar: int, harmony: _Harmony, low: int, high: int) -> int:
+    root = harmony.root_pc_for_bar(bar)
+    center = 12 * (5 + 1) + root
+    center = int(clamp(center, low, high))
+    return snap_pitch_into_range(center, brief.root_midi_pc, brief.mode, low, high)
 
 
 def _melody(
@@ -146,108 +220,78 @@ def _melody(
     harmony: _Harmony,
     rng: random.Random,
     *,
-    octave: int,
     role: str,
     layer: str,
     name: str,
+    octave: int,
+    gm_program: int,
     offset_beats: float = 0.0,
     density_bias: float = 1.0,
 ) -> TrackScore:
-    """Melodia principal com motivo, graus da escala e acentos em tons do acorde."""
+    """Melodia principal com motivo em semitons reais e acentos em tons do acorde."""
     total = total_beats(brief)
-    bpb = brief.beats_per_bar
+    qpb = harmony.qpb
     bars = int(brief.intro_bars + brief.loop_bars)
-    energy = harmony.energy
-    scale_pcs = sorted(scale_pitch_classes(brief.root_midi_pc, brief.mode))
-    # Notas da escala em duas oitavas para o contorno.
-    base_octave = octave
-    scale_pitches: list[int] = []
-    for octave_index in range(base_octave - 1, base_octave + 2):
-        for pc in scale_pcs:
-            pitch = 12 * (octave_index + 1) + pc
-            if 24 <= pitch <= 108:
-                scale_pitches.append(pitch)
-    scale_pitches = sorted(set(scale_pitches))
-    if not scale_pitches:
-        scale_pitches = [60]
-
     low, high = NOTE_RANGES.get(role, (45, 96))
     if brief.style in ("nes_8bit", "gb_8bit") and role == "lead":
-        low, high = 48, 93
-
-    current = _fit_range(
-        _nearest_pitch_with_pc(harmony.root_for_bar(0), 12 * (base_octave + 1)), low, high
-    )
+        low, high = 45, 96
+    energy = MODE_ENERGY.get(brief.mode, "medium")
+    motif = [int(value) for value in brief.leitmotif_intervals]
     notes: list[NoteEvent] = []
-    motif = list(brief.leitmotif_intervals) or [0, 4, 7, 12]
-    phrase = 0
+    current = _phrase_anchor(brief, 0, harmony, low, high)
+    anchor = current
     for bar in range(bars):
-        bar_start = bar * bpb
+        bar_start = bar * qpb
         intro = bar < brief.intro_bars
-        if intro:
-            pattern = RHYTHMS["calm"][(bar + phrase) % len(RHYTHMS["calm"])]
-            if bar == 0:
-                # Intro estabelece o motivo com 3 notas (não uma nota longa e
-                # vazia, que soa desconectada do resto — apontado pelo crítico).
-                pattern = [(0.0, 1.0), (1.0, 1.0), (2.0, float(max(1, bpb - 2)))]
-        else:
-            pool = RHYTHMS[energy]
-            pattern = pool[(bar + phrase) % len(pool)]
-        if density_bias < 0.9 and not intro:
+        variant = (bar // 2) + (1 if role == "counter" else 0)
+        pattern = rhythm_onsets("calm" if intro else energy, qpb, rng, variant=variant)
+        if density_bias < 0.9:
             pattern = pattern[: max(1, len(pattern) // 2)]
         tones = harmony.tones_for_bar(bar)
-        target = _fit_range(_nearest_pitch_with_pc(harmony.root_for_bar(bar), current), low, high)
-        # Motivo: nos primeiros compassos de cada frase, segue os intervalos do leitmotiv.
-        if bar % 4 == 0 and not intro:
-            phrase += 1
+        root = harmony.root_pc_for_bar(bar)
+        phrase_start = (bar % 4) == 0
+        if phrase_start:
+            anchor = _phrase_anchor(brief, bar, harmony, low, high)
+            current = anchor
         for index, (start, duration) in enumerate(pattern):
-            bar_position = bar_start + start
-            if bar_position >= total - 1e-6:
-                break
-            if index == 0:
-                pitch = target
-            else:
-                if (bar % 4 == 1 or phrase % 3 == 1) and index <= len(motif) - 1:
-                    degree_shift = motif[index] / 2.0
-                    pitch = _fit_range(
-                        _nearest_pitch_with_pc(
-                            tones[index % len(tones)] if index % 2 else harmony.root_for_bar(bar),
-                            current,
-                        ),
-                        low,
-                        high,
-                    )
-                    if abs(degree_shift) > 0:
-                        pitch += int(round(degree_shift))
-                else:
-                    step = rng.choice((-2, -1, -1, 0, 1, 1, 2, 3))
-                    pitch = _nearest_scale_pitch(current + step, scale_pitches, low, high)
-                if rng.random() < 0.35:
-                    pitch = _nearest_pitch_with_pc(tones[index % len(tones)], pitch)
-                pitch = _fit_range(int(clamp(pitch, low, high)), low, high)
-            if pitch == current and index and rng.random() < 0.5:
-                pitch = _nearest_scale_pitch(pitch + rng.choice((-2, 2, 3)), scale_pitches, low, high)
-            velocity = 108 if start == 0 else (100 if start % 1 == 0 else 88)
-            clip = min(float(duration), total - bar_position)
-            if clip <= 0.02:
+            position = bar_start + start
+            if position >= total - 1e-6:
                 continue
+            if phrase_start and index < len(motif):
+                pitch = anchor + motif[index]
+                pitch = snap_pitch_into_range(pitch, brief.root_midi_pc, brief.mode, low, high)
+            elif index == 0:
+                pitch = snap_pitch_into_range(
+                    _nearest_pc(root, anchor, low, high), brief.root_midi_pc, brief.mode, low, high
+                )
+            else:
+                # contorno por grau da escala, com acento em tom do acorde nos tempos fortes
+                if start % 1.0 < 1e-9 and tones:
+                    target_pc = tones[(index + bar) % len(tones)]
+                    pitch = _nearest_pc(target_pc, current, low, high)
+                else:
+                    step = rng.choice((-2, -1, -1, 0, 1, 1, 2))
+                    pitch = current + step
+                pitch = snap_pitch_into_range(pitch, brief.root_midi_pc, brief.mode, low, high)
+            duration = max(0.0625, min(float(duration), total - position))
+            velocity = 108 if start == 0 and not intro else (100 if start % 1.0 < 1e-9 else 88)
             notes.append(
                 NoteEvent(
-                    pitch=int(clamp(pitch, 24, 108)),
-                    start_beat=round(bar_position + offset_beats, 6),
-                    duration_beats=round(clip * 0.96, 6),
+                    pitch=int(pitch),
+                    start_beat=round(position + offset_beats, 6),
+                    duration_beats=round(duration, 6),
                     velocity=int(clamp(velocity, 1, 127)),
                 )
             )
-            current = pitch
-    return TrackScore(name=name, role=role, layer=layer, gm_program=73, notes=notes, pan=0.0)
-
-
-def _nearest_scale_pitch(pitch: int, scale_pitches: list[int], low: int, high: int) -> int:
-    candidates = [candidate for candidate in scale_pitches if low <= candidate <= high]
-    if not candidates:
-        return int(clamp(pitch, low, high))
-    return min(candidates, key=lambda candidate: (abs(candidate - pitch), candidate))
+            current = int(pitch)
+    return TrackScore(
+        name=name,
+        role=role,
+        layer=layer,
+        gm_program=gm_program,
+        notes=notes,
+        pan=0.0,
+    )
 
 
 def _bass_line(
@@ -256,62 +300,56 @@ def _bass_line(
     rng: random.Random,
     *,
     style: str,
-    energy: str,
     layer: str,
 ) -> TrackScore:
     total = total_beats(brief)
-    bpb = brief.beats_per_bar
+    qpb = harmony.qpb
     bars = int(brief.intro_bars + brief.loop_bars)
-    low, high = (36, 60) if style in ("nes_8bit", "gb_8bit") else (28, 58)
+    low, high = NOTE_RANGES["bass"]
+    if style in ("nes_8bit", "gb_8bit"):
+        low, high = 36, 60
+    elif style == "genesis_16bit":
+        low, high = 28, 58
+    elif style == "snes_16bit":
+        low, high = 28, 60
+    energy = MODE_ENERGY.get(brief.mode, "medium")
     notes: list[NoteEvent] = []
     for bar in range(bars):
-        bar_start = bar * bpb
+        bar_start = bar * qpb
         intro = bar < brief.intro_bars
-        root = harmony.root_for_bar(bar)
-        root_pitch = _fit_range(_nearest_pitch_with_pc(root, low + 5), low, high)
-        tones = harmony.tones_for_bar(bar)
-        fifth_pc = tones[2] if len(tones) > 2 else tones[-1]
-        fifth_pitch = _fit_range(_nearest_pitch_with_pc(fifth_pc, root_pitch + 7), low, high)
+        root_pc = harmony.root_pc_for_bar(bar)
+        tones = harmony.tones_for_bar(bar) or [root_pc]
+        root_pitch = _nearest_pc(root_pc, 43, low, high)
+        fifth_pc = tones[2] if len(tones) > 2 else (root_pc + 7) % 12
+        fifth_pitch = _nearest_pc(fifth_pc, root_pitch + 7, low, high)
         if intro:
-            pattern = [(0.0, 2.0), (2.0, float(bpb - 2))]
-        elif style in ("nes_8bit", "gb_8bit"):
-            if energy == "frantic":
-                pattern = [(index * 0.25, 0.22) for index in range(int(bpb * 4))]
-            elif energy == "energetic":
-                pattern = [(index * 0.5, 0.45) for index in range(int(bpb * 2))]
-            else:
-                pattern = [(index * 1.0, 0.9) for index in range(int(bpb))]
-        elif style == "genesis_16bit":
-            if energy in ("energetic", "frantic"):
-                pattern = [
-                    (0.0, 0.25), (0.5, 0.25), (1.0, 0.25), (1.5, 0.25),
-                    (2.0, 0.25), (2.5, 0.25), (2.75, 0.2), (3.0, 0.25), (3.5, 0.25),
-                ]
-            else:
-                pattern = [(0.0, 1.0), (1.0, 0.9), (2.0, 0.9), (3.0, 0.9)]
+            steps = [(0.0, qpb * 0.5), (qpb * 0.5, qpb * 0.5)]
+        elif energy == "frantic":
+            steps = [(index * 0.25, 0.25) for index in range(int(qpb / 0.25))]
+        elif energy == "energetic":
+            steps = [(index * 0.5, 0.5) for index in range(int(qpb / 0.5))]
+        elif energy == "medium":
+            steps = [(index * 1.0, 0.9) for index in range(int(qpb))]
         else:
-            if energy in ("energetic", "frantic"):
-                pattern = [(0.0, 0.9), (1.0, 0.9), (2.0, 0.9), (3.0, 0.9)]
-            else:
-                pattern = [(0.0, 2.0), (2.0, 1.8)]
-        for index, (start, duration) in enumerate(pattern):
+            steps = [(0.0, qpb * 0.5), (qpb * 0.5, qpb * 0.5)]
+        if not steps:
+            steps = [(0.0, qpb)]
+        for index, (start, duration) in enumerate(steps):
             position = bar_start + start
             if position >= total - 1e-6:
                 break
             if index == 0:
                 pitch = root_pitch
-            elif index % 4 == 2:
+            elif index % 4 == 3:
                 pitch = fifth_pitch
-            elif index % 2 == 1:
-                pitch = root_pitch + 12 if root_pitch + 12 <= high else root_pitch
+            elif index % 2 == 1 and style not in ("nes_8bit", "gb_8bit"):
+                pitch = fifth_pitch
             else:
                 pitch = root_pitch
-            clip = min(float(duration), total - position)
-            if clip <= 0.02:
-                continue
+            clip = min(duration, total - position)
             notes.append(
                 NoteEvent(
-                    pitch=int(clamp(pitch, 24, 108)),
+                    pitch=int(pitch),
                     start_beat=round(position, 6),
                     duration_beats=round(clip, 6),
                     velocity=100 if index == 0 else 92,
@@ -320,73 +358,103 @@ def _bass_line(
     return TrackScore(name="Bass", role="bass", layer=layer, gm_program=36, notes=notes, pan=0.0)
 
 
-def _drum_pattern(brief: MusicalBrief, *, style: str, energy: str, layer: str) -> TrackScore:
+def _drum_pattern(
+    brief: MusicalBrief, *, style: str, layer: str, energy: str | None = None
+) -> TrackScore:
+    """Percussão monofônica: bumbo/caixa primeiro, chimbais onde sobra grade.
+
+    Num console com um canal de ruído/DAC, dois hits simultâneos são
+    impossíveis; priorizar o backbeat evita que o saneamento transforme a
+    bateria em uma sequência de chimbais.
+    """
     total = total_beats(brief)
-    bpb = brief.beats_per_bar
+    qpb = quarter_beats_per_bar(brief)
     bars = int(brief.intro_bars + brief.loop_bars)
+    energy = energy or MODE_ENERGY.get(brief.mode, "medium")
+    grid = 0.5 if qpb % 1.0 == 0 else 0.25
+    grid = 0.25 if energy in ("energetic", "frantic") and grid == 0.5 else grid
     notes: list[NoteEvent] = []
-    kick = DRUM_MAP["kick"]
-    snare = DRUM_MAP["snare"]
-    hat = DRUM_MAP["hat"]
-    open_hat = DRUM_MAP["hat_open"]
-    crash = DRUM_MAP["crash"]
     for bar in range(bars):
-        bar_start = bar * bpb
+        bar_start = bar * qpb
         intro = bar < brief.intro_bars
         if intro:
-            continue  # intro estabelece sem bateria cheia (entra no loop)
-        hits: list[tuple[float, int, int]] = []
-        if energy == "calm":
-            hits += [(0.0, kick, 100), (2.0, kick, 92), (1.0, snare, 78), (3.0, snare, 82)]
-            hits += [(index * 1.0, hat, 70) for index in range(int(bpb))]
-        elif energy == "medium":
-            hits += [(0.0, kick, 108), (2.0, kick, 100), (2.5, kick, 88)]
-            hits += [(1.0, snare, 100), (3.0, snare, 104)]
-            hits += [(index * 0.5, hat, 74) for index in range(int(bpb * 2))]
-        else:
-            hits += [(0.0, kick, 112), (0.75, kick, 88), (2.0, kick, 108), (2.75, kick, 92)]
-            hits += [(1.0, snare, 108), (3.0, snare, 112)]
-            hits += [(index * 0.5, hat, 78) for index in range(int(bpb * 2))]
-            hits += [(3.5, open_hat, 80)]
-        if bar % 4 == 0:
-            hits.append((0.0, crash, 84))
-        for offset, pitch, velocity in hits:
-            position = bar_start + offset
+            continue
+        slots: list[float] = []
+        value = 0.0
+        while value < qpb - 1e-9:
+            slots.append(round(value, 6))
+            value += grid
+        assignments: dict[float, tuple[int, int]] = {}
+        # bumbo nos tempos fortes
+        kick_slots = [0.0]
+        if qpb >= 4:
+            kick_slots.append(round(qpb / 2.0, 6))
+        elif qpb >= 3:
+            kick_slots.append(round(qpb / 2.0, 6))
+        for slot in kick_slots:
+            if slot in slots:
+                assignments[slot] = (DRUM_MAP["kick"], 112)
+        # caixa no contratempo (meio do compasso / dois terços)
+        snare_slots = []
+        if qpb >= 4:
+            snare_slots = [1.0, 3.0] if qpb == 4 else [1.0, round(qpb - 1.0, 6)]
+        elif qpb > 2:
+            snare_slots = [round(qpb / 2.0, 6)] if qpb != 4 else [1.0, 3.0]
+        for slot in snare_slots:
+            slot = round(slot, 6)
+            if slot in slots and slot not in assignments:
+                assignments[slot] = (DRUM_MAP["snare"], 106)
+        # chimbais nos restantes
+        for slot in slots:
+            if slot in assignments:
+                continue
+            assignments[slot] = (DRUM_MAP["hat"], 72 if slot % 1.0 else 82)
+        # viradas marcadas no fim de frases
+        if bar % 4 == 3 and slots:
+            crash_slot = slots[0]
+            assignments[crash_slot] = (DRUM_MAP["crash"], 84)
+        for slot in sorted(assignments):
+            pitch, velocity = assignments[slot]
+            position = bar_start + slot
             if position >= total - 1e-6:
                 continue
             notes.append(
                 NoteEvent(
                     pitch=int(pitch),
                     start_beat=round(position, 6),
-                    duration_beats=0.25,
+                    duration_beats=0.125,
                     velocity=int(velocity),
                 )
             )
     return TrackScore(name="Drums", role="drums", layer=layer, gm_program=0, notes=notes, pan=0.0)
 
 
-def _arp_track(brief: MusicalBrief, harmony: _Harmony, *, style: str, layer: str) -> TrackScore:
-    """Harmonia de 8-bit: blocos de acorde que o validador expande em arpejos."""
-    bpb = brief.beats_per_bar
+def _arp_track(
+    brief: MusicalBrief, harmony: _Harmony, *, style: str, layer: str, gm_program: int, step: float
+) -> TrackScore:
+    qpb = harmony.qpb
     bars = int(brief.intro_bars + brief.loop_bars)
     chords: list[ChordBlock] = []
     for bar in range(bars):
-        bar_start = bar * bpb
-        tones = _voicing(brief, bar, harmony, 3, center=72)
+        tones = _chord_voicing(brief, harmony, bar, 3, center=72)
         if len(tones) < 2:
             continue
         chords.append(
-            ChordBlock(pitches=tones, start_beat=round(bar_start, 6), duration_beats=float(bpb))
+            ChordBlock(
+                pitches=tones,
+                start_beat=round(bar * qpb, 6),
+                duration_beats=float(qpb),
+            )
         )
-    track = TrackScore(
+    return TrackScore(
         name="Arpeggio",
         role="harmony_arp",
         layer=layer,
-        gm_program=46,
+        gm_program=gm_program,
         nes_duty=0.125,
         chords_for_arp=chords,
+        arp_step_beats=float(step),
     )
-    return track
 
 
 def _sustain_track(
@@ -402,136 +470,140 @@ def _sustain_track(
     pan: float,
     entry_from_bar: int = 0,
 ) -> TrackScore:
-    bpb = brief.beats_per_bar
+    qpb = harmony.qpb
     bars = int(brief.intro_bars + brief.loop_bars)
     notes: list[NoteEvent] = []
     for bar in range(bars):
         if bar < entry_from_bar:
             continue
-        bar_start = bar * bpb
-        pitches = _voicing(brief, bar, harmony, voices, center)
+        pitches = _chord_voicing(brief, harmony, bar, voices, center)
         for voice_index, pitch in enumerate(pitches):
             notes.append(
                 NoteEvent(
                     pitch=int(clamp(pitch, 24, 108)),
-                    start_beat=round(bar_start, 6),
-                    duration_beats=float(bpb) * 0.98,
-                    velocity=76 - voice_index * 4,
+                    start_beat=round(bar * qpb, 6),
+                    duration_beats=round(float(qpb) * 0.98, 6),
+                    velocity=int(76 - voice_index * 4),
                 )
             )
-    return TrackScore(
-        name=name, role=role, layer=layer, gm_program=gm_program, notes=notes, pan=pan
+    return TrackScore(name=name, role=role, layer=layer, gm_program=gm_program, notes=notes, pan=pan)
+
+
+def _layer_for(role: str, brief: MusicalBrief, default: str) -> str:
+    allowed = list(brief.adaptive_layers) if is_layered(brief.style) else ["exploration"]
+    if not allowed:
+        allowed = list(LAYERS)
+    preferred = {
+        "drums": "combat",
+        "percussion": "combat",
+        "counter": "tension",
+        "strings": "tension",
+        "pad": "exploration",
+        "lead": "exploration",
+        "harmony_arp": "exploration",
+        "bass": "exploration",
+    }.get(role, default)
+    return preferred if preferred in allowed else allowed[0]
+
+
+def _tracks_8bit(brief: MusicalBrief, harmony: _Harmony, rng: random.Random, style: str) -> list[TrackScore]:
+    lead = _melody(
+        brief, harmony, rng, role="lead", layer="exploration", name="Lead", octave=5,
+        gm_program=80, density_bias=1.0,
     )
-
-
-def _genesis_tracks(brief: MusicalBrief, harmony: _Harmony, rng: random.Random) -> list[TrackScore]:
-    tracks = [
-        _melody(brief, harmony, rng, octave=5, role="lead", layer="exploration", name="Lead FM"),
-        _bass_line(brief, harmony, rng, style="genesis_16bit", energy=harmony.energy, layer="exploration"),
-        _sustain_track(
-            brief, harmony, role="pad", layer="exploration", name="Pad FM",
-            gm_program=89, voices=1, center=60, pan=-0.15,
-        ),
-        _melody(
-            brief, harmony, rng, octave=5, role="counter", layer="tension", name="Brass Counter",
-            offset_beats=0.5, density_bias=0.7,
-        ),
-        _arp_track(brief, harmony, style="genesis_16bit", layer="exploration"),
-        _drum_pattern(brief, style="genesis_16bit", energy=harmony.energy, layer="combat"),
-    ]
-    tracks[3].gm_program = 62
-    tracks[4].name = "Bell Arp"
-    tracks[4].gm_program = 14
-    tracks[4].nes_duty = 0.125
+    lead.nes_duty = 0.25
+    bass = _bass_line(brief, harmony, rng, style=style, layer="exploration")
+    arp = _arp_track(
+        brief, harmony, style=style, layer="exploration",
+        gm_program=46, step=0.125,
+    )
+    drums = _drum_pattern(brief, style=style, layer="exploration")
+    tracks = [lead, arp, bass, drums]
+    if style == "gb_8bit":
+        # panning rígido válido: melodia centro, arpejo esquerda, baixo centro, ruído direita
+        for track, pan in zip(tracks, (0.0, -1.0, 0.0, 1.0)):
+            track.pan = pan
     return tracks
 
 
-def _layered_tracks(
+def _tracks_genesis(brief: MusicalBrief, harmony: _Harmony, rng: random.Random) -> list[TrackScore]:
+    lead = _melody(
+        brief, harmony, rng, role="lead", layer=_layer_for("lead", brief, "exploration"),
+        name="Lead FM", octave=5, gm_program=81,
+    )
+    bass = _bass_line(brief, harmony, rng, style="genesis_16bit", layer=_layer_for("bass", brief, "exploration"))
+    pad = _sustain_track(
+        brief, harmony, role="pad", layer=_layer_for("pad", brief, "exploration"), name="Pad FM",
+        gm_program=89, voices=1, center=60, pan=-0.15,
+    )
+    counter = _melody(
+        brief, harmony, rng, role="counter", layer=_layer_for("counter", brief, "tension"),
+        name="Brass Counter", octave=4, gm_program=62, offset_beats=0.5, density_bias=0.7,
+    )
+    arp = _arp_track(
+        brief, harmony, style="genesis_16bit", layer=_layer_for("harmony_arp", brief, "exploration"),
+        gm_program=14, step=0.25,
+    )
+    drums = _drum_pattern(
+        brief, style="genesis_16bit", layer=_layer_for("drums", brief, "combat"),
+    )
+    return [lead, bass, counter, pad, arp, drums]
+
+
+def _tracks_layered(
     brief: MusicalBrief, harmony: _Harmony, rng: random.Random, style: str
 ) -> list[TrackScore]:
     orchestral = style == "orchestral_theme"
-    tracks = [
-        _melody(
-            brief, harmony, rng, octave=5, role="lead", layer="exploration", name="Lead",
-        ),
-        _arp_track(brief, harmony, style=style, layer="exploration"),
-        _bass_line(brief, harmony, rng, style=style, energy=harmony.energy, layer="exploration"),
-        _sustain_track(
-            brief, harmony, role="pad", layer="exploration", name="Pad",
-            gm_program=52, voices=3 if orchestral else 2, center=60, pan=0.2,
-        ),
-    ]
-    tracks[0].gm_program = 73 if not orchestral else 71
-    tracks[1].name = "Harp Arp"
-    tracks[1].gm_program = 46
+    lead = _melody(
+        brief, harmony, rng, role="lead", layer=_layer_for("lead", brief, "exploration"),
+        name="Lead", octave=5, gm_program=71 if orchestral else 73,
+    )
+    arp = _arp_track(
+        brief, harmony, style=style, layer=_layer_for("harmony_arp", brief, "exploration"),
+        gm_program=46, step=0.25 if orchestral else 0.125,
+    )
+    bass = _bass_line(brief, harmony, rng, style=style, layer=_layer_for("bass", brief, "exploration"))
+    pad = _sustain_track(
+        brief, harmony, role="pad", layer=_layer_for("pad", brief, "exploration"), name="Pad",
+        gm_program=52, voices=3 if orchestral else 2, center=60, pan=0.2,
+    )
+    counter = _melody(
+        brief, harmony, rng, role="counter", layer=_layer_for("counter", brief, "tension"),
+        name="Counter", octave=4, gm_program=60, offset_beats=1.0, density_bias=0.6,
+    )
+    strings = _sustain_track(
+        brief, harmony, role="strings", layer=_layer_for("strings", brief, "tension"), name="Strings",
+        gm_program=48, voices=2 if orchestral else 1, center=67, pan=-0.35,
+        entry_from_bar=brief.intro_bars,
+    )
+    drums = _drum_pattern(
+        brief, style=style, layer=_layer_for("drums", brief, "combat"),
+    )
+    tracks = [lead, arp, bass, pad, counter, strings, drums]
     if orchestral:
         tracks.append(
             _sustain_track(
-                brief, harmony, role="strings", layer="tension", name="Strings",
-                gm_program=48, voices=2, center=67, pan=-0.35, entry_from_bar=brief.intro_bars,
+                brief, harmony, role="percussion", layer=_layer_for("percussion", brief, "combat"),
+                name="Timpani", gm_program=47, voices=1, center=48, pan=0.0,
+                entry_from_bar=brief.intro_bars,
             )
         )
-        tracks.append(
-            _melody(
-                brief, harmony, rng, octave=4, role="counter", layer="tension", name="Horn Counter",
-                offset_beats=1.0, density_bias=0.6,
-            )
-        )
-        tracks[-1].gm_program = 60
-        tracks.append(_drum_pattern(brief, style=style, energy=harmony.energy, layer="combat"))
-        tracks.append(
-            _sustain_track(
-                brief, harmony, role="percussion", layer="combat", name="Timpani",
-                gm_program=47, voices=1, center=48, pan=0.0, entry_from_bar=brief.intro_bars,
-            )
-        )
-    else:
-        tracks.append(
-            _sustain_track(
-                brief, harmony, role="strings", layer="tension", name="Strings",
-                gm_program=48, voices=1, center=67, pan=-0.35, entry_from_bar=brief.intro_bars,
-            )
-        )
-        tracks.append(
-            _melody(
-                brief, harmony, rng, octave=4, role="counter", layer="tension", name="Horn Counter",
-                offset_beats=1.0, density_bias=0.6,
-            )
-        )
-        tracks[-1].gm_program = 60
-        tracks.append(_drum_pattern(brief, style=style, energy=harmony.energy, layer="combat"))
     return tracks
-
-
-def _eight_bit_tracks(brief: MusicalBrief, harmony: _Harmony, rng: random.Random, style: str) -> list[TrackScore]:
-    lead = _melody(brief, harmony, rng, octave=5, role="lead", layer="exploration", name="Lead")
-    lead.nes_duty = 0.25
-    lead.gm_program = 80
-    lead.pan = -0.3 if style == "gb_8bit" else 0.0
-    bass = _bass_line(brief, harmony, rng, style=style, energy=harmony.energy, layer="exploration")
-    bass.pan = 0.0
-    arp = _arp_track(brief, harmony, style=style, layer="exploration")
-    arp.pan = 0.3 if style == "gb_8bit" else 0.0
-    drums = _drum_pattern(brief, style=style, energy=harmony.energy, layer="exploration")
-    drums.pan = 0.6 if style == "gb_8bit" else 0.0
-    return [lead, arp, bass, drums]
 
 
 def compose_offline(brief: MusicalBrief) -> CompositionBlueprint:
     """Compõe deterministicamente a partir de um brief; devolve o blueprint."""
+    harmony = _Harmony(brief=brief, qpb=quarter_beats_per_bar(brief))
+    harmony.assert_supported()
     rng = random.Random(_seed(brief))
-    harmony = _Harmony(brief=brief, bars=int(brief.intro_bars + brief.loop_bars), energy=MODE_ENERGY.get(brief.mode, "medium"))
     style = brief.style
     if style in ("nes_8bit", "gb_8bit"):
-        tracks = _eight_bit_tracks(brief, harmony, rng, style)
+        tracks = _tracks_8bit(brief, harmony, rng, style)
     elif style == "genesis_16bit":
-        tracks = _genesis_tracks(brief, harmony, rng)
+        tracks = _tracks_genesis(brief, harmony, rng)
     else:
-        tracks = _layered_tracks(brief, harmony, rng, style)
-
-    # Preenchimento do arpejo para estilos 6-bit: o sanitizador expande nas notas.
-    blueprint = CompositionBlueprint(brief=brief, tracks=tracks)
-    return blueprint
+        tracks = _tracks_layered(brief, harmony, rng, style)
+    return CompositionBlueprint(brief=brief, tracks=tracks)
 
 
 def compose_from_blueprint_hint(
@@ -539,3 +611,11 @@ def compose_from_blueprint_hint(
 ) -> CompositionBlueprint:
     """Alias explícito usado pelo pipeline quando o LLM falha."""
     return (fallback_factory or compose_offline)(brief)
+
+
+__all__ = [
+    "MODE_ENERGY",
+    "compose_from_blueprint_hint",
+    "compose_offline",
+    "rhythm_onsets",
+]
