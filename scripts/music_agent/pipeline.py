@@ -94,7 +94,13 @@ def save_json(path: str | Path, data: Any) -> Path:
 
 
 def load_json(path: str | Path) -> Any:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise SchemaError(
+            f"JSON inválido em {path}: {exc}",
+            [{"path": "$", "message": str(exc)}],
+        ) from exc
 
 
 def _json_default(value: Any) -> Any:
@@ -378,6 +384,8 @@ def compose(
             "issues": [issue.to_dict() for issue in found],
             "score": report,
         }
+    except BudgetError:
+        raise  # orçamento é regra dura: nunca mascarar com fallback
     except (OpenRouterError, SchemaError) as exc:
         if not options.fallback_offline:
             raise
@@ -474,7 +482,12 @@ def render_to_files(
 
     ogg_info: dict[str, Any] = {"available": False, "reason": "one_shot sem loop"}
     if brief.loop_type == "loop":
-        loop_length = int(loop_start is not None and (loop_end - loop_start)) if loop_start is not None else None
+        # LOOPLENGTH é a CONTAGEM de amostras; loop_end é inclusivo.
+        loop_length = (
+            int(loop_end - loop_start + 1)
+            if (loop_start is not None and loop_end is not None)
+            else None
+        )
         ogg_info = audio_utils.export_ogg(
             final_wav,
             run / f"{slug}.ogg",
@@ -509,9 +522,11 @@ def render_to_files(
         "loop": {
             "start_samples": loop_start,
             "end_samples": loop_end,
-            "length_samples": (loop_end - loop_start) if (loop_start is not None and loop_end is not None) else None,
+            "length_samples": (loop_end - loop_start + 1)
+            if (loop_start is not None and loop_end is not None)
+            else None,
             "start_seconds": round(loop_start / sr, 6) if loop_start is not None else None,
-            "length_seconds": round((loop_end - loop_start) / sr, 6)
+            "length_seconds": round((loop_end - loop_start + 1) / sr, 6)
             if (loop_start is not None and loop_end is not None)
             else None,
             "wrap_around": bool(result.get("wrap")),
@@ -575,6 +590,8 @@ def critique(
         meta["latency_total_seconds"] = round(time.time() - start, 2)
         meta["excerpt"] = str(excerpt)
         return {"critique": critique_obj, "meta": meta, "warnings": []}
+    except BudgetError:
+        raise
     except (OpenRouterError, SchemaError) as exc:
         data = audio_utils.offline_critique(path)
         data["actionable_fixes"] = list(data.get("actionable_fixes") or []) + [
@@ -640,9 +657,19 @@ def theme(description: str, options: RunOptions) -> dict[str, Any]:
                 issues=issues,
             )
         except BudgetError as exc:
-            warnings.append(f"orçamento esgotado: {exc}")
+            # Orçamento é regra dura: para de chamar a API, mas ainda entrega uma
+            # faixa completa usando o compositor determinístico offline.
+            warnings.append(f"orçamento esgotado no compositor: {exc}; fallback offline aplicado")
             budget_hit = True
-            break
+            offline_blueprint, offline_fixes = sanitize_composition(compose_offline(brief))
+            offline_issues = validate_composition(offline_blueprint)
+            compose_result = {
+                "blueprint": offline_blueprint,
+                "meta": {"source": "offline-fallback", "fixes": offline_fixes},
+                "warnings": ["compositor offline usado após estourar o orçamento"],
+                "issues": [issue.to_dict() for issue in offline_issues],
+                "score": score_issues(offline_issues),
+            }
         blueprint = compose_result["blueprint"]
         warnings.extend(compose_result.get("warnings", []))
         issues_found = validate_composition(blueprint)
@@ -653,8 +680,10 @@ def theme(description: str, options: RunOptions) -> dict[str, Any]:
         }
         save_json(run_dir / "blueprint.json", blueprint.to_dict())
         render = render_to_files(blueprint, options, run_dir, verbose=options.verbose)
-        if options.no_critic:
+        if options.no_critic or budget_hit:
             critique_result = None
+            if budget_hit:
+                warnings.append("crítica pulada: orçamento esgotado")
         else:
             try:
                 critique_result = critique(
@@ -796,8 +825,9 @@ def describe_run(description: str, options: RunOptions) -> dict[str, Any]:
     if options.bpm:
         brief.bpm = int(options.bpm)
     models = _describe_models(options)
-    estimate = 0.02
-    if not options.offline:
+    if options.offline:
+        estimate = 0.0
+    else:
         estimate = 0.03 + 0.02 * max(1, int(options.max_revisions))
     return {
         "dry_run": True,
@@ -811,6 +841,8 @@ def describe_run(description: str, options: RunOptions) -> dict[str, Any]:
         },
         "estimated_cost_usd": round(estimate, 4),
         "output_dir": str(options.output_path(slugify(brief.title))),
+        "engine": options.engine,
+        "stems": bool(options.stems),
         "note": "nenhuma chamada de API foi feita; remova --dry-run para executar",
     }
 
@@ -841,7 +873,14 @@ def render_command(blueprint_path: str | Path, options: RunOptions) -> dict[str,
             "mode": "render-only",
             "brief": blueprint.brief.to_dict(),
             "validation": {"score": report, "issues": [issue.to_dict() for issue in issues]},
-            "files": result,
+            "files": {
+                "wav": result["primary_wav"],
+                "raw_wav": result["raw_wav"],
+                "ogg": result.get("ogg"),
+                "midi": result.get("midi"),
+                "stems": [str(run_dir / name) for name in result["files"] if "_stem_" in name],
+            },
+            "render": result,
             "loop": result["loop"],
             "master": result["master"],
             "measurements": result["measurements"],
@@ -880,7 +919,9 @@ def master_command(wav_path: str | Path, options: RunOptions, *, make_ogg: bool 
             master_wav,
             ogg,
             loop_start=loop_start,
-            loop_length=(loop_end - loop_start) if (loop_start is not None and loop_end is not None) else None,
+            loop_length=(loop_end - loop_start + 1)
+            if (loop_start is not None and loop_end is not None)
+            else None,
             sr=sr,
             target_lufs=lufs,
         )
@@ -900,6 +941,7 @@ def loop_command(
 ) -> dict[str, Any]:
     path = Path(wav_path)
     audio, sr, info = read_wav(path)
+    frames = len(audio)
     detection: dict[str, Any] | None = None
     if detect:
         detection = audio_utils.detect_loop(
@@ -907,12 +949,23 @@ def loop_command(
         )
         best = detection.get("best") or {}
         start = int(best.get("start", 0))
-        length = int(best.get("end", len(audio) - 1)) - start
+        length = int(best.get("end", frames - 1)) - start
     if start is None:
         start = 0
     if length is None:
-        length = len(audio) - 1 - start
-    end = start + length
+        length = frames - start
+    # Contrato: loop_start/loop_end são índices INCLUSIVOS de amostra e
+    # loop_length é a contagem de amostras (end - start + 1). Valida os limites
+    # para nunca gravar metadados incoerentes na engine.
+    if start < 0 or length <= 0:
+        raise ValueError(
+            f"loop inválido: start={start} length={length} (exige 0 <= start, length > 0; arquivo tem {frames} amostras)"
+        )
+    if start >= frames or start + length > frames:
+        raise ValueError(
+            f"loop fora dos limites: start={start} length={length} (o arquivo tem {frames} amostras)"
+        )
+    end = start + length - 1
     result: dict[str, Any] = {
         "path": str(path),
         "sample_rate": sr,
@@ -936,7 +989,7 @@ def loop_command(
                 path,
                 ogg_path,
                 loop_start=start,
-                loop_length=end - start,
+                loop_length=length,
                 sr=sr,
                 target_lufs=-16.0,
             )

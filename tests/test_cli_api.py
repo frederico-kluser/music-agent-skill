@@ -102,6 +102,53 @@ class TestCLI(TempDirTestCase):
         self.assertTrue(data["ok"])
         self.assertGreaterEqual(data["score"]["score"], 90)
 
+    def test_plan_text_mode(self) -> None:
+        """Regressão: o modo texto do plan usava um atributo inexistente."""
+        result = run_cli("--offline", "plan", "chefe de ferro 8-bit urgente", "--style", "nes_8bit")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Leitmotiv:", result.stdout)
+        self.assertIn("nes_8bit", result.stdout)
+
+    def test_plan_rejects_unknown_style(self) -> None:
+        result = run_cli("--offline", "plan", "teste", "--style", "super-nintendo-64")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("estilo desconhecido", result.stderr + result.stdout)
+
+    def test_render_json_engine_exports(self) -> None:
+        out = self.tmp / "render"
+        result = run_cli(
+            "render", "--offline", "--json", "--sr", "16000",
+            "--blueprint", str(REPO_ROOT / "assets" / "blueprints" / "example-nes-boss.json"),
+            "--out", str(out), "--engine", "godot",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertIsNotNone(data["export"])
+        self.assertTrue(Path(data["export"]["directory"]).exists())
+        self.assertTrue((out / "export" / "godot" / "loop.json").exists())
+
+    def test_loop_bounds_are_validated(self) -> None:
+        import numpy as np
+        from music_agent.wavio import write_wav
+
+        sr = 16000
+        wav = self.tmp / "tone.wav"
+        write_wav(wav, np.zeros((sr, 2), dtype=np.float32), sr)
+        result = run_cli("loop", "--wav", str(wav), "--start", "99999999", "--length", "5000", "--apply", "wav")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("Solução:", result.stderr)
+        negative = run_cli("loop", "--wav", str(wav), "--start", "0", "--length", "-5")
+        self.assertEqual(negative.returncode, 2)
+
+    def test_invalid_json_blueprint_exit_6(self) -> None:
+        bad = self.tmp / "truncated.json"
+        bad.write_text('{"brief": {"title": "x"}, "tracks": [', encoding="utf-8")
+        result = run_cli("validate", "--blueprint", str(bad), "--json")
+        self.assertEqual(result.returncode, 6, result.stdout + result.stderr)
+        data = json.loads(result.stdout)
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["error"]["kind"], "schema")
+
     def test_validate_invalid_blueprint_exit_6(self) -> None:
         bad = self.tmp / "bad.json"
         bad.write_text(json.dumps({"brief": {"title": "x"}}), encoding="utf-8")

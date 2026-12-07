@@ -206,6 +206,7 @@ class KeyResolution:
     info: KeyInfo | None
     tried: list[dict[str, Any]]
     problem: str = ""
+    network_error: bool = False
 
     @property
     def ok(self) -> bool:
@@ -215,6 +216,7 @@ class KeyResolution:
 def resolve_api_key(*, validate: bool = True, timeout: float = 30.0) -> KeyResolution:
     """Descobre a chave do sistema; com ``validate`` testa cada candidata (grátis)."""
     tried: list[dict[str, Any]] = []
+    saw_network_error = False
     seen: set[str] = set()
     tried_sources: list[tuple[str, str]] = []
     for source, raw in _candidate_sources():
@@ -243,17 +245,25 @@ def resolve_api_key(*, validate: bool = True, timeout: float = 30.0) -> KeyResol
             tried.append(entry)
             return KeyResolution(KeyInfo(key=key, source=source), tried)
         except OpenRouterError as exc:
+            if isinstance(exc, NetworkError):
+                saw_network_error = True
             tried.append(
                 {"source": source, "masked": mask_secret(key), "ok": False, "error": str(exc)[:180]}
             )
 
-    problem = (
-        "nenhuma chave OpenRouter válida encontrada (viu OPENROUTER_API_KEY, .env, "
-        "~/.config/openrouter.env e ~/.secrets)"
-        if tried
-        else "nenhuma chave OpenRouter encontrada"
-    )
-    return KeyResolution(None, tried, problem)
+    if tried and saw_network_error and all(not item.get("ok") for item in tried):
+        problem = (
+            "não foi possível validar a chave OpenRouter (falha de rede/timeout); "
+            "a chave pode estar correta"
+        )
+    elif tried:
+        problem = (
+            "nenhuma chave OpenRouter válida encontrada (viu OPENROUTER_API_KEY, .env, "
+            "~/.config/openrouter.env e ~/.secrets)"
+        )
+    else:
+        problem = "nenhuma chave OpenRouter encontrada"
+    return KeyResolution(None, tried, problem, network_error=saw_network_error)
 
 
 def _raw_get_key_info(key: str, *, timeout: float = 30.0) -> dict[str, Any]:
@@ -323,6 +333,11 @@ class OpenRouterClient:
         if not dry_run and key_info is None:
             resolution = resolve_api_key(validate=True)
             if not resolution.ok:
+                if resolution.network_error:
+                    raise NetworkError(
+                        resolution.problem,
+                        hint="verifique a conexão/DNS/proxy; ou use --offline",
+                    )
                 raise AuthError(
                     resolution.problem,
                     hint="defina OPENROUTER_API_KEY ou salve a chave em ~/.config/openrouter.env",

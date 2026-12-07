@@ -69,14 +69,6 @@ def _builtin_notes(engine: str) -> str:
     return notes.get(engine, "")
 
 
-def _audio_files(run_dir: Path) -> tuple[Path | None, Path | None]:
-    wav = next(iter(sorted(run_dir.glob("*.wav"))), None) if not (run_dir / "audio").exists() else None
-    ogg = next(iter(sorted(run_dir.glob("*.ogg"))), None)
-    if wav is None:
-        wav = next(iter(sorted(run_dir.glob("*.wav"))), None)
-    return wav, ogg
-
-
 def export_engine(
     run_dir: str | Path,
     engine: str,
@@ -111,8 +103,20 @@ def export_engine(
     ogg = next(iter(sorted(run.glob("*.ogg"))), None)
     if wav is None:
         raise FileNotFoundError("nenhum WAV no diretório de execução (rode render/master antes)")
+    try:
+        read_wav(wav)  # falha cedo se o arquivo não for um RIFF/WAVE válido
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError(f"WAV inválido em {wav.name}: {exc}") from exc
     if ogg is None and shutil.which("ffmpeg") and wav:
         ogg = run / (wav.stem + ".ogg")
+
+    warnings: list[str] = []
+    if ogg is None or not Path(ogg).exists():
+        if key in ("godot", "rpgmaker"):
+            warnings.append(
+                f"{ENGINE_LABELS[key]}: OGG ausente (one_shot sem loop ou FFmpeg indisponível); "
+                "use o WAV com smpl ou gere o OGG com 'master --wav ...'."
+            )
 
     loop_info: dict[str, Any] = {}
     try:
@@ -166,6 +170,7 @@ def export_engine(
         "directory": str(target),
         "files": copied + [str(readme), str(target / "loop.json")],
         "loop": loop_info,
+        "warnings": warnings,
     }
 
 

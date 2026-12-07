@@ -52,9 +52,10 @@ class TestWavIO(TempDirTestCase):
         info = wavio.loop_seconds(path)
         self.assertTrue(info["has_loop"])
         self.assertEqual(info["rpgmaker_loopstart"], 1000)
-        self.assertEqual(info["rpgmaker_looplength"], 10000)
+        # loop_end é inclusivo: contagem = end - start + 1
+        self.assertEqual(info["rpgmaker_looplength"], 10001)
         self.assertAlmostEqual(info["loop_start_seconds"], 1000 / 22050, places=5)
-        self.assertAlmostEqual(info["loop_length_seconds"], 10000 / 22050, places=5)
+        self.assertAlmostEqual(info["loop_length_seconds"], 10001 / 22050, places=5)
 
     def test_invalid_wav(self) -> None:
         with self.assertRaises(wavio.WavError):

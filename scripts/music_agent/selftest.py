@@ -158,7 +158,8 @@ def check_wav_smpl_cue(tmp: Path) -> str:
     _expect(len(info["cue_points"]) == 2, "cue markers não gravados")
     _expect(np.max(np.abs(restored - audio)) < 1e-3, "áudio não sobreviveu ao round-trip")
     loop = wavio.loop_seconds(path)
-    _expect(loop["rpgmaker_looplength"] == 11000, "LOOPLENGTH incorreto")
+    # loop_end é inclusivo: 12000 - 1000 + 1 = 11001 amostras
+    _expect(loop["rpgmaker_looplength"] == 11001, "LOOPLENGTH incorreto")
     _expect(abs(loop["loop_start_seconds"] - 1000 / sr) < 1e-6, "loop em segundos incorreto")
     return "chunk smpl, cue markers, round-trip PCM16 e matemática de loop"
 
@@ -303,6 +304,36 @@ def check_paths() -> str:
     )
 
 
+def check_repo_secrets() -> str:
+    """Varrimento anti-segredo no repositório (a propriedade que a doc promete)."""
+    import re
+
+    from . import SKILL_ROOT
+
+    key_pattern = re.compile(r"sk-or-v1-[A-Za-z0-9]{40,}")
+    exts = {".py", ".md", ".json", ".toml", ".yaml", ".yml", ".txt", ".env", ".sh", ".ps1"}
+    skip_dirs = {".git", "output", "_probe", "tests", "__pycache__", "node_modules", ".venv"}
+    offenders: list[str] = []
+    scanned = 0
+    for path in SKILL_ROOT.rglob("*"):
+        if not path.is_file() or path.name == "guide.md":
+            continue
+        if skip_dirs & set(path.parts):
+            continue
+        if path.suffix.lower() not in exts:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        scanned += 1
+        if key_pattern.search(text):
+            offenders.append(str(path.relative_to(SKILL_ROOT)))
+    if offenders:
+        raise CheckFailure(f"possível chave OpenRouter versionada: {offenders}")
+    return f"{scanned} arquivos varridos, nenhuma chave OpenRouter em claro"
+
+
 # ---------------------------------------------------------------------------
 # Checks live (rede)
 # ---------------------------------------------------------------------------
@@ -388,6 +419,7 @@ def _checks() -> list[tuple[str, Callable[..., str], bool]]:
         ("api-plumbing", check_api_plumbing, False),
         ("catalog", check_catalog_static, False),
         ("prompt-library", check_prompt_library, False),
+        ("secrets-scan", check_repo_secrets, False),
         ("paths", check_paths, False),
     ]
 

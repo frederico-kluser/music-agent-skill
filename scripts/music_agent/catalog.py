@@ -255,11 +255,12 @@ def discover_by_capability(
     """Alternativa dinâmica: modelos que cumprem os requisitos, do mais barato ao mais caro."""
     matches: list[tuple[float, str]] = []
     for model in models:
-        if any(model.get("id", "").endswith(":batch") for _ in [0]):
+        model_id = model.get("id", "")
+        if ":batch" in model_id or ":free" in model_id:
             continue
         if all(supports(model, capability) for capability in requirements):
             price_in, price_out = pricing_1m(model)
-            matches.append((price_in + price_out, model.get("id", "")))
+            matches.append((price_in + price_out, model_id))
     matches.sort(key=lambda item: item[0])
     return [model_id for _, model_id in matches[:8]]
 
@@ -269,13 +270,14 @@ def role_table(
     *,
     role: str | None = None,
     offline: bool = False,
+    refresh: bool = False,
 ) -> list[dict[str, Any]]:
     """Tabela pronta para o comando ``models``."""
     roles = [role] if role else ["director", "composer", "budget", "critic", "critic_pro", "neural", "neural_clip"]
     models: list[dict[str, Any]] | None = None
     if client is not None and not offline:
         try:
-            models = fetch_catalog(client)
+            models = fetch_catalog(client, force=refresh)
         except OpenRouterError:
             models = None
     table: list[dict[str, Any]] = []

@@ -342,7 +342,6 @@ def _onset_envelope(mono: np.ndarray, sr: int, hop: int = 512, win: int = 2048) 
         return np.zeros(1, dtype=np.float32), sr / hop
     frames = 1 + (len(mono) - win) // hop
     window = np.hanning(win).astype(np.float32)
-    previous = None
     flux = np.zeros(frames, dtype=np.float32)
     chunk = 256
     for start in range(0, frames, chunk):
@@ -354,8 +353,6 @@ def _onset_envelope(mono: np.ndarray, sr: int, hop: int = 512, win: int = 2048) 
         diff = np.diff(block, axis=0, prepend=block[:1])
         positive = np.maximum(diff, 0.0).sum(axis=1)
         flux[start:end] = positive
-    if previous is not None:
-        pass
     if flux.max() > 0:
         flux = flux / flux.max()
     return flux, sr / hop
@@ -614,15 +611,13 @@ def offline_critique(wav_path: Path, brief: Any = None) -> dict[str, Any]:
         fixes.append(
             "Descontinuidade na emenda do loop: ajuste LOOPSTART/LOOPLENGTH ou aplique reverb wrap-around."
         )
-    if measured["dc_offset"] > 0.01:
+    if abs(measured["dc_offset"]) > 0.01:
         score -= 1
         fixes.append("Remova o DC offset (a mixagem está deslocada do zero).")
-    if measured["stereo_correlation"] < 0.1 and audio.shape[1] == 2:
-        score += 0
     score = max(1, min(10, score))
     approved = score >= 7 and not fixes
     measured["loop"] = {"start": loop_start, "end": loop_end}
-    measured["format"] = {"sample_rate": sr, "pdf": smpl is not None}
+    measured["format"] = {"sample_rate": sr, "pcm": smpl is not None}
     return {
         "approved": approved,
         "score_1_to_10": score,

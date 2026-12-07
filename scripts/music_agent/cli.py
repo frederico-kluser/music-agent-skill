@@ -45,7 +45,7 @@ from .qa import (
     score_issues,
     validate_composition,
 )
-from .schemas import SchemaError, normalize_style, validate_blueprint, validate_brief
+from .schemas import STYLE_PROFILE, SchemaError, normalize_style, validate_blueprint, validate_brief
 
 EXIT_OK = 0
 EXIT_USAGE = 2
@@ -96,6 +96,8 @@ def table(headers: list[str], rows: list[list[Any]], *, max_width: int = 48) -> 
 
 
 def emit_json(data: Any) -> int:
+    if isinstance(data, dict):
+        data = {"ok": True, **data}
     print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
     return EXIT_OK
 
@@ -170,7 +172,7 @@ def _make_options(args: argparse.Namespace, **overrides: Any) -> pipeline.RunOpt
         verbose=bool(getattr(args, "verbose", False)),
         no_critic=bool(getattr(args, "no_critic", False)),
         dry_run=bool(getattr(args, "dry_run", False)),
-        fallback_offline=True,
+        fallback_offline=not bool(getattr(args, "no_fallback", False)),
         timeout=float(getattr(args, "timeout", 300.0) or 300.0),
     )
     for key, value in overrides.items():
@@ -331,7 +333,9 @@ def command_models(args: argparse.Namespace) -> int:
             print(f"Aviso: {exc} — usando catálogo estático/offline", file=sys.stderr)
             offline = True
     try:
-        table_rows = catalog.role_table(client, role=args.role, offline=offline)
+        table_rows = catalog.role_table(
+            client, role=args.role, offline=offline, refresh=bool(getattr(args, "refresh", False))
+        )
     finally:
         if client is not None:
             _record_usage("models", client)
@@ -438,7 +442,7 @@ def command_plan(args: argparse.Namespace) -> int:
         f"Estrutura: intro {brief.intro_bars} compassos + loop {brief.loop_bars} compassos "
         f"({brief.beats_per_bar}/4) | {brief.loop_type}"
     )
-    print(f"Cifras: {'-'.join(brief.chord_progression)} | Leitmotiv: {brief.leitmotiv_intervals}")
+    print(f"Cifras: {'-'.join(brief.chord_progression)} | Leitmotiv: {brief.leitmotif_intervals}")
     print(f"Camadas: {', '.join(brief.adaptive_layers) or 'single'}")
     print(f"Notas: {brief.arrangement_notes}")
     if args.out:
@@ -504,6 +508,10 @@ def command_validate(args: argparse.Namespace) -> int:
     if _use_json(args):
         return emit_json(payload)
     print(f"Validação: nota {report['score']} ({report['grade']}) | erros {report['errors']} | avisos {report['warnings']}")
+    if warnings:
+        print("\nAvisos de schema (valores normalizados automaticamente):")
+        for warning in warnings[:20]:
+            print(f"  - {warning.get('path')}: {warning.get('message')}")
     for issue in issues:
         marker = "ERRO" if issue.severity == "error" else ("WARN" if issue.severity == "warn" else "INFO")
         print(f"  [{marker}] {issue.code} ({issue.path}): {issue.message}")
@@ -530,6 +538,10 @@ def command_render(args: argparse.Namespace) -> int:
     options = _make_options(args)
     result = pipeline.render_command(args.blueprint, options)
     render = result["render"]
+    exported: dict[str, Any] | None = None
+    if args.engine:
+        # O export tem de acontecer ANTES do --json para não ser silenciosamente ignorado.
+        exported = pipeline.export_command(render["run_dir"], args.engine)
     payload = {
         "files": render["files"],
         "primary_wav": render["primary_wav"],
@@ -541,6 +553,7 @@ def command_render(args: argparse.Namespace) -> int:
         "validation": result["validation"],
         "warnings": result["warnings"],
         "fixes": result["fixes"],
+        "export": exported,
     }
     if _use_json(args):
         return emit_json(payload)
@@ -557,8 +570,7 @@ def command_render(args: argparse.Namespace) -> int:
         if loop.get("ogg_tags"):
             print(f"Tags OGG: {loop['ogg_tags']}")
     print(f"Medições: {render['measurements']}")
-    if args.engine:
-        exported = pipeline.export_command(render["run_dir"], args.engine)
+    if exported:
         print(f"Export: {exported}")
     return EXIT_OK
 
@@ -876,6 +888,12 @@ def _global_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(add_help=False, argument_default=argparse.SUPPRESS)
     parser.add_argument("--json", action="store_true", help="saída em JSON (para agentes)", default=argparse.SUPPRESS)
     parser.add_argument("--offline", action="store_true", help="não usa rede/API (determinístico)", default=argparse.SUPPRESS)
+    parser.add_argument(
+        "--no-fallback",
+        action="store_true",
+        help="propaga erros de API (rede/429/orçamento/schema) em vez de cair no modo offline",
+        default=argparse.SUPPRESS,
+    )
     parser.add_argument("--verbose", "-v", action="store_true", help="logs detalhados em stderr", default=argparse.SUPPRESS)
     parser.add_argument("--state-dir", default=argparse.SUPPRESS, help="diretório de estado/cache (também MUSIC_AGENT_STATE_DIR)")
     parser.add_argument("--seed", type=int, default=argparse.SUPPRESS, help="semente determinística para heurísticas offline")
@@ -886,9 +904,41 @@ def _global_parser() -> argparse.ArgumentParser:
     return parser
 
 
+class _JsonArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser que respeita o contrato ``--json`` também nos erros de uso."""
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        if "--json" in sys.argv:
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "error": {
+                            "kind": "usage",
+                            "message": message,
+                            "hint": "use --help para ver os comandos e flags",
+                        },
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            raise SystemExit(EXIT_USAGE)
+        super().error(message)
+
+
+def _style_type(value: str) -> str:
+    """Valida ``--style`` contra os estilos/aliases conhecidos (sem fallback silencioso)."""
+    normalized = normalize_style(value, default="")
+    if not normalized:
+        allowed = ", ".join(sorted(STYLE_PROFILE))
+        raise argparse.ArgumentTypeError(f"estilo desconhecido {value!r} (use: {allowed})")
+    return normalized
+
+
 def build_parser() -> argparse.ArgumentParser:
     global_parser = _global_parser()
-    parser = argparse.ArgumentParser(
+    parser = _JsonArgumentParser(
         prog="music.py",
         description="music-agent-skill — composição e geração de músicas de games via OpenRouter + DSP local",
         parents=[global_parser],
@@ -907,14 +957,17 @@ def build_parser() -> argparse.ArgumentParser:
     models.add_argument("--refresh", action="store_true", help="ignorar cache do catálogo")
 
     style_guide = add("style-guide", "regras de hardware/arranjo por console", command_style_guide)
-    style_guide.add_argument("--style", default=None, help="nes_8bit|gb_8bit|genesis_16bit|snes_16bit|orchestral_theme")
+    style_guide.add_argument(
+        "--style", type=_style_type, default=None,
+        help="nes_8bit|gb_8bit|genesis_16bit|snes_16bit|orchestral_theme",
+    )
 
     library = add("prompt-library", "prompts prontos de temas de jogo", command_prompt_library)
-    library.add_argument("--style", default=None)
+    library.add_argument("--style", type=_style_type, default=None)
 
     plan = add("plan", "converter uma descrição de cena em MusicalBrief", command_plan)
     plan.add_argument("description", help="descrição da cena do jogo")
-    plan.add_argument("--style", default=None)
+    plan.add_argument("--style", type=_style_type, default=None)
     plan.add_argument("--bpm", type=int, default=None)
     plan.add_argument("--model", default=None, help="override do modelo director")
     plan.add_argument("--out", default=None, help="salvar brief.json")
@@ -976,7 +1029,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     theme = add("theme", "pipeline completo: descrição -> música pronta para a engine", command_theme)
     theme.add_argument("description")
-    theme.add_argument("--style", default=None)
+    theme.add_argument("--style", type=_style_type, default=None)
     theme.add_argument("--bpm", type=int, default=None)
     theme.add_argument("--engine", default=None, choices=[None, "godot", "unity", "rpgmaker", "unreal", "all"])
     theme.add_argument("--out", default=None, help="diretório de saída")

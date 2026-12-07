@@ -237,16 +237,18 @@ def loop_seconds(path: str | Path) -> dict[str, Any]:
         return {"has_loop": False, "sample_rate": sr}
     start = int(smpl["loop_start"])
     end = int(smpl["loop_end"])
+    # loop_end é INCLUSIVO: a contagem de amostras do loop é end - start + 1.
+    length = end - start + 1
     return {
         "has_loop": True,
         "sample_rate": sr,
         "loop_start_samples": start,
         "loop_end_samples": end,
-        "loop_length_samples": end - start,
+        "loop_length_samples": length,
         "loop_start_seconds": round(start / sr, 6),
-        "loop_length_seconds": round((end - start) / sr, 6),
+        "loop_length_seconds": round(length / sr, 6),
         "rpgmaker_loopstart": start,
-        "rpgmaker_looplength": end - start,
+        "rpgmaker_looplength": length,
         "godot_loop_offset_seconds": round(start / sr, 6),
         "unity_loop_start_samples": start,
     }
