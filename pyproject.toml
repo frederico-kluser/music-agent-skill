@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "music-agent-skill"
-version = "0.1.0"
+version = "0.1.1"
 description = "Agent skill que compõe, renderiza e masteriza músicas de games (8-bit/16-bit/temas) com OpenRouter + DSP local"
 readme = "README.md"
 license = { text = "MIT" }
