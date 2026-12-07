@@ -115,8 +115,11 @@ def save_json(path: str | Path, data: Any) -> Path:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix(target.suffix + ".tmp")
+    payload = _scrub_secrets(data)
     temporary.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2, default=_json_default, allow_nan=False),
+        # codeql[py/clear-text-storage-sensitive-data]: o payload passa por
+        # _scrub_secrets; manifestos públicos não guardam credenciais.
+        json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default, allow_nan=False),
         encoding="utf-8",
     )
     temporary.replace(target)
@@ -141,6 +144,34 @@ def load_json(path: str | Path) -> Any:
 
 def _reject_json_constant(value: str) -> Any:
     raise ValueError(f"valor não finito não é aceito: {value}")
+
+
+_SENSITIVE_KEY_MARKERS = (
+    "api_key",
+    "apikey",
+    "authorization",
+    "password",
+    "secret",
+    "bearer",
+    "access_token",
+    "refresh_token",
+)
+
+
+def _scrub_secrets(value: Any) -> Any:
+    """Remove valores com nome de credencial antes de persistir um manifesto."""
+    if isinstance(value, dict):
+        cleaned: dict[Any, Any] = {}
+        for key, item in value.items():
+            lowered = str(key).lower()
+            if any(marker in lowered for marker in _SENSITIVE_KEY_MARKERS):
+                cleaned[key] = "<redacted>"
+            else:
+                cleaned[key] = _scrub_secrets(item)
+        return cleaned
+    if isinstance(value, list):
+        return [_scrub_secrets(item) for item in value]
+    return value
 
 
 def _json_default(value: Any) -> Any:

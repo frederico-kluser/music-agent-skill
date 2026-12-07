@@ -45,6 +45,7 @@ class TestCommitCheck(unittest.TestCase):
         return repo, base
 
     def _run(self, repo: Path, *args: str) -> subprocess.CompletedProcess:
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
         return subprocess.run(
             [sys.executable, str(COMMIT_SCRIPT), *args],
             cwd=str(repo),
@@ -52,6 +53,7 @@ class TestCommitCheck(unittest.TestCase):
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=env,
         )
 
     def test_valid_and_invalid_push_range(self) -> None:
@@ -85,12 +87,13 @@ class TestCommitCheck(unittest.TestCase):
 
 class TestVersionAndGovernance(unittest.TestCase):
     def test_version_single_source_agreement(self) -> None:
-        import tomllib
 
-        pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
         init = (REPO_ROOT / "scripts" / "music_agent" / "__init__.py").read_text(encoding="utf-8")
         skill = (REPO_ROOT / "SKILL.md").read_text(encoding="utf-8")
-        version = pyproject["project"]["version"]
+        match = re.search(r'(?m)^version = "([^"]+)"', pyproject)
+        self.assertIsNotNone(match, "versão ausente no pyproject")
+        version = match.group(1)
         self.assertIn(f'__version__ = "{version}"', init)
         self.assertRegex(skill, rf'version:\s*"?{re.escape(version)}"?')
         manifest = __import__("json").loads((REPO_ROOT / "release-please-config.json").read_text(encoding="utf-8"))

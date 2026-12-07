@@ -479,8 +479,6 @@ def parse_explicit_brief(
                 "não é representada — descreva a harmonia dentro do modo escolhido",
             }
         )
-    if one_shot and intro_bars:
-        warnings.append({"path": "brief.intro_bars", "message": "vinheta não usa intro separada"})
     return brief, warnings
 
 

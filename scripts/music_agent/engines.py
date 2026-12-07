@@ -265,7 +265,6 @@ def export_engine(
         if inventory["ogg"] is not None and key == "godot":
             copied.append(_copy(inventory["ogg"], target / f"{name}.ogg"))
         elif key == "godot" and loop_type == "loop":
-            missing.append("OGG para o import dock do Godot")
             warnings.append(
                 "loop sem OGG: no Godot importe o WAV e mantenha Loop Mode='Detect From WAV' (smpl presente)"
             )

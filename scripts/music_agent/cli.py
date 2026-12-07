@@ -680,7 +680,7 @@ def command_models(args: argparse.Namespace) -> int:
             else:
                 price = "preço desconhecido"
             rows.append([item["role"], item.get("chosen") or "-", item.get("chosen_status"), price])
-        print(table("Papel", "Modelo", "Status", "Cobrança", rows))
+        print(table(["Papel", "Modelo", "Status", "Cobrança"], rows))
         return EXIT_OK
     finally:
         _record_usage("models", client)

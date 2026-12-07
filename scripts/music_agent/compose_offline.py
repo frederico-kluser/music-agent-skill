@@ -399,7 +399,7 @@ def _drum_pattern(
         if qpb >= 4:
             snare_slots = [1.0, 3.0] if qpb == 4 else [1.0, round(qpb - 1.0, 6)]
         elif qpb > 2:
-            snare_slots = [round(qpb / 2.0, 6)] if qpb != 4 else [1.0, 3.0]
+            snare_slots = [round(qpb / 2.0, 6)]
         for slot in snare_slots:
             slot = round(slot, 6)
             if slot in slots and slot not in assignments:
