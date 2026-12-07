@@ -120,13 +120,26 @@ jobs:
           fetch-depth: 0
 
       - name: Conventional Commits
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           python3 - <<'PY'
-          import re, subprocess, sys
+          import os, re, subprocess, sys
           header = re.compile(r'^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]*\))?!?: .+')
-          skip = re.compile(r'^(Merge |Revert "|Reapply "|fixup!|squash!)')
-          base = subprocess.run(['git', 'rev-parse', 'HEAD~20'], capture_output=True, text=True).returncode == 0
-          args = ['git', 'log', '--pretty=tformat:%s', '-n', '20', 'HEAD' if base else 'HEAD']
+          skip = re.compile(r'^(Merge |Revert "|Reapply "|fixup!|squash!|Initial commit)')
+          event = os.environ.get('EVENT_NAME', 'push')
+          if event == 'pull_request' and os.environ.get('BASE_REF'):
+              subprocess.run(['git', 'fetch', '--quiet', 'origin',
+                              f"+refs/heads/{os.environ['BASE_REF']}:refs/remotes/origin/{os.environ['BASE_REF']}"],
+                             check=False)
+              rev = f"origin/{os.environ['BASE_REF']}..HEAD"
+          elif os.environ.get('BEFORE_SHA') and set(os.environ['BEFORE_SHA']) != {'0'}:
+              rev = f"{os.environ['BEFORE_SHA']}..HEAD"
+          else:
+              rev = 'HEAD~1..HEAD'
+          args = ['git', 'log', '--pretty=tformat:%s', rev]
           out = subprocess.run(args, capture_output=True, text=True).stdout
           bad = 0
           for line in out.splitlines():
@@ -137,6 +150,8 @@ jobs:
               if not header.match(message) or len(message) > 72:
                   print('ERRO: mensagem fora de Conventional Commits:', line)
                   bad = 1
+          if not out.strip():
+              print('Nenhum commit novo para validar (squash/rebase ou PR vazio).')
           if bad:
               sys.exit(1)
           print('Commits convencionais OK')
