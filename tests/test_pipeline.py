@@ -128,6 +128,35 @@ class TestOfflineSteps(TempDirTestCase):
         self.assertIn("entries", summary)
         self.assertIn("total_usd", summary)
 
+    def test_cost_summary_sums_nested_usage(self) -> None:
+        import os
+
+        state = self.tmp / "state"
+        state.mkdir(parents=True)
+        (state / "usage.jsonl").write_text(
+            "\n".join(
+                [
+                    json.dumps({"kind": "neural", "usage": {"cost_usd": 0.04}}),
+                    json.dumps({"slug": "x", "usage": {"cost_usd": 0.1546}}),
+                    "linha inválida",
+                    json.dumps({"kind": "offline", "usage": {"cost_usd": 0}}),
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        previous = os.environ.get("MUSIC_AGENT_STATE_DIR")
+        os.environ["MUSIC_AGENT_STATE_DIR"] = str(state)
+        try:
+            summary = pipeline.cost_summary()
+        finally:
+            if previous is None:
+                os.environ.pop("MUSIC_AGENT_STATE_DIR", None)
+            else:
+                os.environ["MUSIC_AGENT_STATE_DIR"] = previous
+        self.assertEqual(summary["entries"], 3)
+        self.assertAlmostEqual(summary["total_usd"], 0.1946, places=4)
+
 
 class TestEngines(TempDirTestCase):
     def _make_run(self) -> Path:

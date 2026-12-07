@@ -961,7 +961,15 @@ def cost_summary() -> dict[str, Any]:
                 entries.append(json.loads(line))
             except json.JSONDecodeError:
                 continue
-    total = sum(float(item.get("cost_usd") or 0.0) for item in entries)
+
+    def entry_cost(item: dict[str, Any]) -> float:
+        usage = item.get("usage") or {}
+        try:
+            return float(usage.get("cost_usd") or item.get("cost_usd") or 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    total = sum(entry_cost(item) for item in entries)
     return {
         "entries": len(entries),
         "total_usd": round(total, 6),
