@@ -8,8 +8,7 @@
         "~DEFAULT_BRANCH",
         "refs/heads/main",
         "refs/heads/master",
-        "refs/heads/develop",
-        "refs/heads/release/**"
+        "refs/heads/develop"
       ],
       "exclude": []
     }
