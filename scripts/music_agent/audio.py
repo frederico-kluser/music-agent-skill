@@ -378,9 +378,14 @@ def detect_loop_candidates(
     mono = np.mean(audio, axis=1) if audio.ndim > 1 else audio
     mono = np.asarray(mono, dtype=np.float32)
     duration = len(mono) / float(sr)
-    if max_seconds is None or max_seconds > duration:
-        max_seconds = duration
     min_seconds = max(1.0, min(min_seconds, duration * 0.5))
+    # Um loop musical raramente ocupa a faixa inteira; limitar a ~metade evita
+    # candidatos degenerados (start≈0, end≈fim) e deixa espaço para a grelha de
+    # inícios candidatos.
+    natural_cap = max(min_seconds * 4.0, duration * 0.5)
+    if max_seconds is None or max_seconds > natural_cap:
+        max_seconds = natural_cap
+    max_seconds = max(min_seconds + 0.5, min(max_seconds, duration))
     if duration < min_seconds * 1.5:
         return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reason": "faixa curta"}]
 
@@ -393,6 +398,8 @@ def detect_loop_candidates(
         ac = ac / ac[0]
     lag_min = max(2, int(min_seconds * frame_rate))
     lag_max = min(len(env) - 2, int(max_seconds * frame_rate))
+    # Pelo menos ~16 posições de início para a busca não degenerar.
+    lag_max = min(lag_max, len(env) - 16)
     if lag_max <= lag_min + 2:
         return [{"start": 0, "end": len(mono) - 1, "score": 0.1, "reason": "sem lag válido"}]
 
@@ -674,6 +681,53 @@ def make_critic_excerpt(
     if result.returncode != 0 or not out_mp3.exists():
         return wav_path
     return out_mp3
+
+
+def convert_to_wav(
+    in_path: Path,
+    out_wav: Path,
+    *,
+    sr: int = 48000,
+    channels: int = 2,
+) -> Path:
+    """Converte qualquer áudio suportado pelo FFmpeg para WAV PCM 16-bit estéreo.
+
+    Necessário porque o Lyria devolve MP3: a deteção de loop e as tags ``smpl``
+    exigem WAV PCM. Sem FFmpeg, devolve o próprio ``in_path`` se já for WAV e
+    levanta erro caso contrário (o chamador orienta o utilizador).
+    """
+    source = Path(in_path)
+    target = Path(out_wav)
+    if source.suffix.lower() == ".wav":
+        return source
+    ffmpeg = which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError(
+            "converter para WAV exige FFmpeg — instale FFmpeg ou use um modelo que devolva WAV"
+        )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    result = _run(
+        [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(source),
+            "-ac",
+            str(int(channels)),
+            "-ar",
+            str(int(sr)),
+            "-c:a",
+            "pcm_s16le",
+            str(target),
+        ],
+        timeout=300,
+    )
+    if result.returncode != 0 or not target.exists():
+        raise RuntimeError(
+            f"falha ao converter {source.name} para WAV: {(result.stderr or '')[-300:]}"
+        )
+    return target
 
 
 # ---------------------------------------------------------------------------

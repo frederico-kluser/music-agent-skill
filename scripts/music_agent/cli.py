@@ -629,29 +629,50 @@ def command_neural(args: argparse.Namespace) -> int:
         )
     finally:
         _record_usage("neural", client, {"model": model})
+    generated = Path(result["path"])
+    result["generated"] = str(generated)
+    # O Lyria devolve MP3 na prática; deteção de loop/tags smpl exigem WAV PCM.
+    analysis_wav = generated
+    if generated.suffix.lower() != ".wav":
+        try:
+            analysis_wav = audio_utils.convert_to_wav(generated, generated.with_suffix(".wav"))
+            result["wav"] = str(analysis_wav)
+        except RuntimeError as exc:
+            result.setdefault("warnings", []).append(str(exc))
+            analysis_wav = generated
+    if analysis_wav.suffix.lower() == ".wav":
+        loop_info = audio_utils.detect_loop(
+            analysis_wav, min_seconds=args.min_sec, max_seconds=args.max_sec, max_candidates=4
+        )
+        result["loop"] = {"sample_rate": loop_info.get("sample_rate"), "candidates": loop_info.get("candidates", [])}
+        best = loop_info.get("best") or {}
+        if best:
+            result["loop"]["suggested"] = best
+            if args.apply_loop:
+                applied = pipeline.loop_command(
+                    analysis_wav,
+                    start=int(best["start"]),
+                    length=int(best["end"] - best["start"]),
+                    apply_mode="wav",
+                )
+                result["loop"]["applied"] = applied
     if _use_json(args):
         return emit_json(result)
     print(f"Gerado: {result['path']} ({result['format']}, {result['bytes']} bytes)")
     print(f"Modelo: {result['model']} | custo: US$ {result['cost_usd']:.4f} | latência: {result['latency_seconds']} s")
     if result.get("transcript"):
         print(f"Transcrição: {result['transcript']}")
-    loop_info = audio_utils.detect_loop(
-        Path(result["path"]), min_seconds=args.min_sec, max_seconds=args.max_sec, max_candidates=4
-    )
-    best = loop_info.get("best") or {}
+    loop = result.get("loop") or {}
+    best = loop.get("suggested") or {}
     if best:
         print(
             f"Loop sugerido: start={best.get('start')} end={best.get('end')} "
             f"({best.get('length_seconds')} s, score {best.get('score')})"
         )
-        if args.apply_loop:
-            applied = pipeline.loop_command(
-                Path(result["path"]),
-                start=int(best["start"]),
-                length=int(best["end"] - best["start"]),
-                apply_mode="wav",
-            )
-            print(f"Loop aplicado no WAV: {applied['loop_start']}..{applied['loop_end']}")
+        if loop.get("applied"):
+            print(f"Loop aplicado no WAV: {loop['applied']['loop_start']}..{loop['applied']['loop_end']}")
+    for warning in result.get("warnings") or []:
+        print(f"Aviso: {warning}", file=sys.stderr)
     return EXIT_OK
 
 

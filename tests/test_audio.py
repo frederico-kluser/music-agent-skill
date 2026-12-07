@@ -282,6 +282,40 @@ class TestAudioProcessing(TempDirTestCase):
     def test_find_soundfont_explicit_missing(self) -> None:
         self.assertIsNone(audio.find_soundfont(self.tmp / "nao-existe.sf2"))
 
+    @unittest.skipUnless(audio.has_ffmpeg(), "FFmpeg não instalado")
+    def test_convert_to_wav(self) -> None:
+        import wave as wave_module
+
+        source = self.tmp / "tone.wav"
+        wavio.write_wav(source, _test_tone(seconds=1.0), 22050)
+        mp3 = self.tmp / "tone.mp3"
+        result = audio._run(
+            ["ffmpeg", "-y", "-hide_banner", "-i", str(source), "-b:a", "96k", str(mp3)], timeout=120
+        )
+        if result.returncode != 0 or not mp3.exists():
+            self.skipTest("FFmpeg sem encoder MP3 disponível")
+        wav = audio.convert_to_wav(mp3, self.tmp / "tone2.wav", sr=44100)
+        self.assertTrue(wav.exists())
+        with wave_module.open(str(wav), "rb") as handle:
+            self.assertEqual(handle.getframerate(), 44100)
+            self.assertEqual(handle.getnchannels(), 2)
+
+    def test_detect_loop_default_cap(self) -> None:
+        """Sem max_seconds, o detector não deve degenerar em (0, fim da faixa)."""
+        sr = 16000
+        period = 2.0
+        total = 8.0
+        t = np.arange(int(sr * total), dtype=np.float32) / sr
+        envelope = np.exp(-5.0 * np.mod(t, period))
+        signal = (0.3 * np.sin(2 * math.pi * 220 * t) * envelope).astype(np.float32)
+        path = self.tmp / "long.wav"
+        wavio.write_wav(path, np.stack([signal, signal], axis=1), sr)
+        result = audio.detect_loop(path, min_seconds=1.0)
+        best = result["best"]
+        self.assertIsNotNone(best)
+        self.assertLess(best["end"], len(signal) - 1)
+        self.assertGreater(best["length_seconds"], 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()
