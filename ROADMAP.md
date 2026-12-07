@@ -1,5 +1,13 @@
 # Roadmap corretivo · music-agent-skill
 
+**Status de implementação:** os 23 nós foram implementados e publicados na
+**v0.1.2** ([PR #8](https://github.com/frederico-kluser/music-agent-skill/pull/8),
+[release v0.1.2](https://github.com/frederico-kluser/music-agent-skill/releases/tag/v0.1.2)).
+A suíte passou de 94 para **113 testes** e o autoteste offline de 14 para
+**16 checks**; wheel, docs e CI (Linux/Windows/macOS, Python 3.10/3.12/3.13)
+foram validados. Este documento permanece como registro da auditoria e do
+critério de aceite de cada nó.
+
 **Por onde começar:** os nós **R01, R02, R03, R11 e R17** são críticos e não têm pré-requisitos. Eles tratam de credenciais, cobranças, entradas inválidas e preservação dos arquivos do usuário. R03 desbloqueia R04, que impede o render de uma partitura reprovada. Afinar o compositor não corrige um `export` que copia a música anterior.
 
 **Base da revisão:** `4b148eb8432b96f5f14f7d6eadc60bcae667eb1a` (versão declarada `0.1.1`), em 06/12/2026, horário de São Paulo. Guia confrontado: cópia local de `guide.md`, SHA-256 `a46644f137503bb744cdf2ab284ca577a4d3d4f20f804a3fcb5289732f6f38ac`. O guia não é distribuído no Git; por isso as referências a ele usam seção e linha, e as referências ao código são links relativos ao repositório.
