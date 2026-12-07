@@ -1,0 +1,24 @@
+# CODEOWNERS — music-agent-skill
+#
+# Toda alteração precisa da aprovação do owner do caminho afetado antes do merge
+# (a revisão de code owner é exigida pelos rulesets do repositório).
+# A última regra que casa vence; mantenha as mais específicas no fim.
+#
+# Nota: ficheiros > 3 MB são rejeitados pelo ruleset de push (max file size = 3 MB).
+# Nunca comite áudio gerado, SoundFonts, chaves ou `output/`.
+
+# Owner padrão de todo o repositório.
+*                       @frederico-kluser
+
+# Runtime da skill: mantenedor revê toda mudança de código público.
+/scripts/               @frederico-kluser
+/tests/                 @frederico-kluser
+
+# Documentação para agentes e humanos.
+/SKILL.md               @frederico-kluser
+/README.md              @frederico-kluser
+/references/            @frederico-kluser
+/assets/                @frederico-kluser
+
+# CI/CD, workflows e governança.
+/.github/               @frederico-kluser

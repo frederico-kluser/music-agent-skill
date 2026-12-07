@@ -1,0 +1,59 @@
+# --- Segredos (NUNCA commitar) ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials*.json
+secrets.*
+# Chaves do OpenRouter ficam em ~/.config/openrouter.env (fora do repositório)
+
+# --- Estado local da skill ---
+output/
+_probe/
+*.log
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Áudio e artefatos de execução (gerados) ---
+*.wav
+*.ogg
+*.mp3
+*.flac
+*.m4a
+*.mid
+*.sf2
+*.sf3
+*.fms
+*.fur
+*.vgm
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+venv/
+.venv/
+env/
+
+# --- Editores/OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Documento-fonte de pesquisa (não é parte da skill publicada) ---
+guide.md
+
+# --- Node (só ferramentas auxiliares) ---
+node_modules/
+npm-debug.log*
