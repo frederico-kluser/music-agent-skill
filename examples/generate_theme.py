@@ -41,15 +41,17 @@ def main() -> int:
         budget_usd=None if not args.online else args.budget_usd,
     )
     manifest = pipeline.theme(DESCRIPTION, options)
+    run_dir = Path(manifest["run_dir"])
     print(f"Título     : {manifest['title']}")
     print(f"Modo       : {manifest['mode']}")
-    print(f"WAV        : {manifest['files']['wav']}")
-    print(f"OGG        : {manifest['files']['ogg']}")
+    print(f"Status     : {manifest['status']}")
+    print(f"WAV        : {run_dir / manifest['files']['wav']}")
+    print(f"OGG        : {run_dir / manifest['files']['ogg'] if manifest['files'].get('ogg') else '-'}")
     print(f"Loop       : {manifest['loop']}")
     print(f"Validação  : {manifest['validation']['score']}")
     print(f"Crítica    : {(manifest.get('critique') or {}).get('score_1_to_10')}/10")
-    print(f"Custo      : US$ {manifest['usage']['cost_usd']:.4f}")
-    print(f"Manifesto  : {Path(manifest['files']['wav']).parent / 'run.json'}")
+    print(f"Custo      : US$ {manifest['usage']['cost_usd']:.4f} (estimado {manifest['usage'].get('assumed_usd', 0):.4f})")
+    print(f"Manifesto  : {run_dir / 'run.json'}")
     return 0
 
 

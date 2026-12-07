@@ -3,7 +3,7 @@
 > Este projeto é governado pela skill **opensource-project**. Estas instruções são
 > **automáticas e obrigatórias**: qualquer agente de código que abra este repositório
 > segue-as SEM precisar de invocar a skill. Os comandos abaixo vivem na instalação da
-> skill (`C:/Users/kluse/.dsh/skills/opensource-project`) e são suficientes para todo o ciclo de vida.
+> skill (`${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}`) e são suficientes para todo o ciclo de vida.
 
 <!-- oss:merge-policy:begin -->
 ## Política de integração: merge, nunca rebase
@@ -39,22 +39,22 @@ merges — rebase não é.
    `gh-readonly-queue/*`). Fora disso o GitHub **rejeita a branch** (ruleset
    "Convenção de Nomes de Ramificação") e o hook **`pre-push` local bloqueia o push**
    antes de ele existir — valide com
-   `bash C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-gate.sh branch <nome>`.
+   `bash ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-gate.sh branch <nome>`.
 3. **Commits Convencionais**: `tipo(escopo)!: descrição` — imperativo, ≤ 72 chars.
    Tipos: `feat fix docs style refactor perf test build ci chore revert`.
    `!` ou rodapé `BREAKING CHANGE:` → versão MAJOR. Imposto também **no servidor**:
    o status check obrigatório `build` valida as mensagens (e, em planos Enterprise,
    o ruleset "Convenção de Mensagens de Commit").
 4. **A versão é cálculo, nunca digitação**:
-   `python3 C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-version.py next` (`feat`→MINOR, `fix`→PATCH,
+   `python3 ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-version.py next` (`feat`→MINOR, `fix`→PATCH,
    `!`→MAJOR). Bump manual só com justificação explícita do utilizador.
 5. **CHANGELOG gerado, nunca reescrito**:
-   `python3 C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-changelog.py --write`.
+   `python3 ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-changelog.py --write`.
 6. **Zero segredos** no código ou no histórico:
-   `bash C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-gate.sh push --scan-only` antes de submeter;
+   `bash ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-gate.sh push --scan-only` antes de submeter;
    credenciais entram apenas via `echo "$X" | gh secret set --env production`.
 7. **Workflows seguros**: actions fixadas por SHA
-   (`bash C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-pin-actions.sh`), `permissions` mínimos e
+   (`bash ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-pin-actions.sh`), `permissions` mínimos e
    `timeout-minutes` em todos os jobs; o `context` do ruleset é o **nome do job**.
 8. **Nunca contornar um gate**: se `oss-gate.sh` bloquear, corrija a CAUSA e repita.
    Nunca `--no-verify`, nunca force-push, nunca rebase, nunca reescrever histórico
@@ -66,7 +66,7 @@ merges — rebase não é.
 > verificar o que existe e colocar o que falta. Nada é assumido.**
 
 ```bash
-bash C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-enforce.sh
+bash ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-enforce.sh
 ```
 
 O `oss-enforce.sh` é idempotente e não-destrutivo: cria a fundação em falta
@@ -76,7 +76,7 @@ audita nomes de branch. Corre **sem pedir nada**, no início de qualquer tarefa 
 governança e antes de fechar qualquer trabalho.
 
 As regras também vivem **localmente** (sem GitHub): os hooks `pre-push` + `commit-msg`
-instalados por `bash C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-hooks.sh install` impõem nomes
+instalados por `bash ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-hooks.sh install` impõem nomes
 `<tipo>/<slug>`, proíbem push direto para ramos protegidos e validam Commits
 Convencionais nesta máquina — qualquer projeto, qualquer remoto.
 
@@ -84,8 +84,8 @@ Convencionais nesta máquina — qualquer projeto, qualquer remoto.
 
 | Pedido | Procedimento |
 |---|---|
-| (sempre, 1.º passo) | `bash C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-enforce.sh` — reverifica tudo e aplica o que faltar |
-| "commita" / "faz commit" | `bash C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-gate.sh commit-msg "<msg>"` → `git commit` (o hook `commit-msg` revalida) |
+| (sempre, 1.º passo) | `bash ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-enforce.sh` — reverifica tudo e aplica o que faltar |
+| "commita" / "faz commit" | `bash ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-gate.sh commit-msg "<msg>"` → `git commit` (o hook `commit-msg` revalida) |
 | "push" / "sobe" | branch ≠ ramos protegidos e nome `<tipo>/<slug>` → `oss-gate.sh push` → `git push -u origin <branch>` |
 | "atualiza/sincroniza a branch" | `git fetch origin && git merge origin/main` (ou `git pull`) — **nunca rebase** |
 | "abre PR" / "faz merge" | título Convencional = mensagem do squash → `gh pr create --base main` → `gh pr checks --watch` → `gh pr merge --squash --delete-branch` (**squash é merge; rebase nunca**) |
@@ -96,8 +96,8 @@ Convencionais nesta máquina — qualquer projeto, qualquer remoto.
 
 ## Antes de fechar qualquer tarefa
 
-- `bash C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-enforce.sh` sem nenhuma linha `[FALTA]` e
-  `bash C:/Users/kluse/.dsh/skills/opensource-project/scripts/oss-doctor.sh` sem nenhuma linha `[FALTA]` (avisos
+- `bash ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-enforce.sh` sem nenhuma linha `[FALTA]` e
+  `bash ${OPENSOURCE_SKILL:-$HOME/.dsh/skills/opensource-project}/scripts/oss-doctor.sh` sem nenhuma linha `[FALTA]` (avisos
   aceitáveis; faltas não — corrigir antes de submeter).
 - Commits Convencionais; versão e changelog coerentes com o que mudou.
 - Reportar ao utilizador: o que mudou, gates cumpridos e URLs criadas (PR/release).

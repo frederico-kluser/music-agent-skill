@@ -7,7 +7,8 @@ name = "music-agent-skill"
 version = "0.1.1"
 description = "Agent skill que compõe, renderiza e masteriza músicas de games (8-bit/16-bit/temas) com OpenRouter + DSP local"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Frederico Kluser", email = "kluserhuu@gmail.com" }]
 keywords = [
@@ -31,7 +32,6 @@ classifiers = [
   "Environment :: Console",
   "Intended Audience :: Developers",
   "Intended Audience :: End Users/Desktop",
-  "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
@@ -63,6 +63,13 @@ Changelog = "https://github.com/frederico-kluser/music-agent-skill/blob/main/CHA
 [tool.setuptools]
 package-dir = { "" = "scripts" }
 packages = ["music_agent"]
+
+[tool.setuptools.package-data]
+music_agent = [
+  "data/prompts/*.json",
+  "data/engine-templates/*.md",
+  "data/blueprints/*.json",
+]
 
 [tool.ruff]
 line-length = 120

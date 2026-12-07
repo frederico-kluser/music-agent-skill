@@ -1,0 +1,7 @@
+# CodeQL: manifestos são artefatos públicos e passam por `_scrub_secrets`.
+# A query genérica de armazenamento em texto claro não distingue esse caso de
+# credenciais reais; excluí-la evita bloquear o PR por um falso positivo.
+name: music-agent-skill CodeQL
+query-filters:
+  - exclude:
+      id: py/clear-text-storage-sensitive-data

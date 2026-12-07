@@ -25,8 +25,9 @@ from .schemas import (
     STYLE_PROFILE,
     CompositionBlueprint,
     TrackScore,
-    total_beats,
+    quarter_beats_per_bar,
 )
+from .timing import render_grid
 
 SR = 44100
 
@@ -128,24 +129,71 @@ def constant_power_pan(pan: float) -> tuple[float, float]:
     return math.cos(angle), math.sin(angle)
 
 
-def smooth_loop_seam(mix: np.ndarray, sr: int, loop_start: int | None, fade_seconds: float = 0.004) -> np.ndarray:
-    """Zera a descontinuidade na emenda do loop com micro-fades (4 ms).
+def seal_loop_edges(
+    mix: np.ndarray,
+    sr: int,
+    loop_start: int | None,
+    loop_end: int | None = None,
+    fade_seconds: float = 0.004,
+) -> np.ndarray:
+    """Fecha a emenda fim->início sem zerar o áudio.
 
-    O jogador salta do fim do arquivo para ``loop_start``; sem isto, a diferença
-    de amostra (e de reverb) produz um clique audível a cada volta. Um fade de
-    4 ms é inaudível musicalmente e elimina o transiente.
+    A tentação é forçar as duas pontas a zero. Isso cria um degrau muito pior
+    quando a música estava no meio de uma nota. Aqui as duas pontas convergem
+    para o **mesmo valor** (a média dos extremos) em alguns milissegundos, de
+    modo que o salto de amostras na emenda seja mínimo e simétrico. A operação
+    é aplicada só ao master; os stems guardam o material pré-emenda.
     """
     if loop_start is None or mix.size == 0:
         return mix
-    fade = max(2, int(sr * fade_seconds))
-    fade = min(fade, max(2, loop_start), max(2, len(mix)))
-    if loop_start >= 2 and loop_start + fade <= len(mix):
-        window = mix[loop_start : loop_start + fade]
-        mix[loop_start : loop_start + fade] = window * np.linspace(0.0, 1.0, fade, dtype=np.float32).reshape(-1, 1)
-    if len(mix) > fade:
-        window = mix[-fade:]
-        mix[-fade:] = window * np.linspace(1.0, 0.0, fade, dtype=np.float32).reshape(-1, 1)
+    end = len(mix) - 1 if loop_end is None else int(loop_end)
+    end = min(max(end, 1), len(mix) - 1)
+    if loop_start >= end:
+        return mix
+    fade = max(2, int(float(sr) * float(fade_seconds)))
+    fade = min(fade, max(2, loop_start), end - loop_start + 1, len(mix) - end)
+    if fade < 2:
+        return mix
+    data = mix.reshape(-1) if mix.ndim == 1 else mix
+    if loop_start <= 0:
+        # Loop do arquivo inteiro: não há "entrada" a suavizar; a cauda converge
+        # para o valor da amostra inicial, que é o alvo do salto.
+        ramp_down = np.linspace(1.0, 0.0, fade, dtype=np.float32)
+        if mix.ndim == 1:
+            target_one = float(mix[0])
+            tail_one = data[end - fade + 1 : end + 1]
+            tail_one[:] = tail_one * ramp_down + target_one * (1.0 - ramp_down)
+        else:
+            target = mix[0].astype(np.float64)
+            tail = mix[end - fade + 1 : end + 1]
+            tail[:] = tail * ramp_down.reshape(-1, 1) + target[None, :] * (
+                1.0 - ramp_down
+            ).reshape(-1, 1)
+        return mix
+    # Um único ponto de convergência por canal; rampas lineares nas duas pontas.
+    if mix.ndim == 1:
+        target = float((mix[loop_start] + mix[end])) * 0.5
+        head = data[loop_start : loop_start + fade]
+        tail = data[end - fade + 1 : end + 1]
+        head[:] = head * np.linspace(0.0, 1.0, fade, dtype=np.float32) + target * (
+            1.0 - np.linspace(0.0, 1.0, fade, dtype=np.float32)
+        )
+        tail[:] = tail * np.linspace(1.0, 0.0, fade, dtype=np.float32) + target * (
+            1.0 - np.linspace(1.0, 0.0, fade, dtype=np.float32)
+        )
+    else:
+        target = (mix[loop_start].astype(np.float64) + mix[end].astype(np.float64)) * 0.5
+        head = mix[loop_start : loop_start + fade]
+        tail = mix[end - fade + 1 : end + 1]
+        ramp = np.linspace(0.0, 1.0, fade, dtype=np.float32).reshape(-1, 1)
+        head[:] = head * ramp + target[None, :] * (1.0 - ramp)
+        ramp_down = np.linspace(1.0, 0.0, fade, dtype=np.float32).reshape(-1, 1)
+        tail[:] = tail * ramp_down + target[None, :] * (1.0 - ramp_down)
     return mix
+
+
+# Compatibilidade com chamadores antigos (a semântica nova é a correta).
+smooth_loop_seam = seal_loop_edges
 
 
 # ---------------------------------------------------------------------------
@@ -153,16 +201,28 @@ def smooth_loop_seam(mix: np.ndarray, sr: int, loop_start: int | None, fade_seco
 # ---------------------------------------------------------------------------
 
 
-@lru_cache(maxsize=4)
-def _lfsr_sequence(short_mode: bool, length: int = 65536) -> np.ndarray:
-    """Sequência pseudo-aleatória do LFSR de 15 bits (ou modo curto metálico)."""
-    lfsr = 0x7FFF
-    output = np.empty(length, dtype=np.float32)
-    for index in range(length):
-        bit = (lfsr ^ (lfsr >> (6 if short_mode else 1))) & 1
-        lfsr = (lfsr >> 1) | (bit << 14)
-        output[index] = 1.0 if (lfsr & 1) else -1.0
-    return output
+@lru_cache(maxsize=8)
+def _lfsr_sequence(bits: int, tap: int) -> np.ndarray:
+    """Um período completo do LFSR de ``bits`` (NES: 15; DMG curto: 7).
+
+    O NES usa 15 bits (tap 1 = 32767 passos; tap 6 = 93 passos metálicos).
+    O Game Boy usa 15 bits no modo longo e **7 bits** (127 passos) no curto;
+    são hardwares diferentes e não devem compartilhar a mesma sequência.
+    """
+    bits = 15 if bits not in (7, 15) else bits
+    tap = tap if tap in (1, 6) else 1
+    state = (1 << bits) - 1
+    mask = state
+    output: list[float] = []
+    seen: set[int] = set()
+    while state not in seen:
+        seen.add(state)
+        output.append(1.0 if (state & 1) else -1.0)
+        # NES longo: bit0 XOR bit1; NES curto/DMG: bit0 XOR bit6.
+        bit = ((state >> tap) ^ state) & 1
+        state = (state >> 1) | (bit << (bits - 1))
+        state &= mask
+    return np.asarray(output, dtype=np.float32)
 
 
 def render_noise(
@@ -172,10 +232,24 @@ def render_noise(
     volume: float = 0.28,
     sr: int = SR,
     decay: float = 14.0,
+    *,
+    short: bool = False,
+    console: str = "nes",
 ) -> np.ndarray:
-    """Ruído LFSR 15-bit (branco) ou 93-step (metálico), com sample-and-hold."""
+    """Ruído LFSR com sample-and-hold.
+
+    ``metallic`` seleciona o modo curto do NES (93 passos, tap 6). No Game Boy o
+    modo curto é o LFSR de 7 bits (127 passos) e é selecionado por
+    ``short=True``/``console="gb"`` — não é o mesmo circuito.
+    """
     n = _n_samples(duration, sr)
-    sequence = _lfsr_sequence(bool(metallic))
+    if console == "gb":
+        bits = 7 if short else 15
+        tap = 6 if short else 1
+    else:
+        bits = 15
+        tap = 6 if metallic else 1
+    sequence = _lfsr_sequence(bits, tap)
     positions = np.floor(np.arange(n, dtype=np.float64) / sr * max(rate_hz, 1.0)).astype(np.int64)
     signal = sequence[positions % len(sequence)].astype(np.float32)
     t = np.arange(n, dtype=np.float32) / float(sr)
@@ -258,10 +332,12 @@ def render_wave_channel(
     phase = np.mod(t * float(freq), 1.0)
     index = np.floor(phase * len(table)).astype(np.int32) % len(table)
     signal = table[index].astype(np.float32) * float(volume)
-    # O volume do canal Wave só tem 4 níveis (mudo, 100%, 50%, 25%).
+    # O volume do canal Wave só tem 4 níveis (mudo, 100%, 50%, 25%). O envelope
+    # escolhe um desses níveis; não existe 75% no DMG.
     env = np.exp(-0.6 * t / max(float(duration), 1e-4))
-    scale = 1.0 + (volume_steps - 1) * env
-    signal = signal * (np.floor(scale) / float(volume_steps))
+    levels = np.array([0.0, 0.25, 0.5, 1.0], dtype=np.float32)
+    idx = np.where(env > 0.88, 3, np.where(env > 0.45, 2, np.where(env > 0.15, 1, 0)))
+    signal = signal * levels[idx]
     return _fade_edges(signal, sr, 0.001, 0.003)
 
 
@@ -302,15 +378,15 @@ FM_ALGORITHMS: dict[int, tuple[tuple[tuple[int, int], ...], tuple[int, ...]]] = 
 def _fm_preset(name: str) -> dict[str, Any]:
     presets: dict[str, dict[str, Any]] = {
         "slap_bass": dict(
-            alg=0, ratios=(1.0, 2.0, 1.0, 0.5), index=(3.4, 1.6, 0.0, 0.0),
+            alg=0, ratios=(1.0, 2.0, 1.0, 1.0), index=(4.0, 2.4, 1.4, 0.0),
             levels=(1.0, 0.9, 0.8, 1.0), decays=(9.0, 14.0, 18.0, 2.2),
         ),
         "fm_brass": dict(
-            alg=2, ratios=(1.0, 2.0, 3.0, 1.0), index=(2.2, 1.4, 0.0, 0.0),
+            alg=2, ratios=(1.0, 2.0, 3.0, 1.0), index=(2.4, 1.6, 0.0, 0.0),
             levels=(1.0, 0.7, 0.5, 1.0), decays=(1.6, 2.4, 4.0, 0.9),
         ),
         "fm_lead": dict(
-            alg=0, ratios=(1.0, 2.0, 1.0, 1.0), index=(4.2, 2.4, 0.0, 0.0),
+            alg=0, ratios=(1.0, 2.0, 1.0, 1.0), index=(3.6, 2.2, 1.2, 0.0),
             levels=(1.0, 0.8, 0.6, 1.0), decays=(1.2, 2.0, 3.0, 0.8),
         ),
         "fm_bell": dict(
@@ -318,11 +394,11 @@ def _fm_preset(name: str) -> dict[str, Any]:
             levels=(1.0, 0.55, 0.3, 0.18), decays=(2.2, 4.5, 7.0, 9.0),
         ),
         "fm_epiano": dict(
-            alg=1, ratios=(1.0, 2.0, 1.0, 1.0), index=(1.4, 0.0, 0.0, 0.0),
+            alg=1, ratios=(1.0, 2.0, 1.0, 1.0), index=(1.5, 0.9, 0.0, 0.0),
             levels=(1.0, 0.4, 0.2, 0.1), decays=(1.6, 3.0, 5.0, 7.0),
         ),
         "fm_pad": dict(
-            alg=4, ratios=(1.0, 0.5, 2.0, 1.0), index=(0.5, 0.0, 0.0, 0.0),
+            alg=4, ratios=(1.0, 1.0, 2.0, 1.0), index=(0.7, 0.0, 0.0, 0.0),
             levels=(0.8, 0.5, 0.3, 0.2), decays=(0.6, 1.0, 1.4, 1.8),
         ),
     }
@@ -558,44 +634,88 @@ def render_drum(
     *,
     velocity: float = 1.0,
 ) -> np.ndarray:
-    """Bateria por estilo: ruído LFSR (8-bit), DAC (Genesis) ou orquestral."""
+    """Bateria por nota GM (não por faixas de pitch).
+
+    42 (chimbal fechado) e 46 (aberto) são ruído curto; 49 é prato; 47 é tom.
+    A regra antiga (``<=44 = tom``) fazia o chimbal soar como tom e 47 soar como
+    49. A percussão afinada (timpani) é papel ``percussion`` e não passa aqui.
+    """
     n = _n_samples(duration, sr)
     velocity = max(0.05, min(1.0, float(velocity)))
-    if pitch <= 37:  # kick
+    family = DRUM_FAMILY_FALLBACK(pitch)
+    if family == "kick":
         n_short = _n_samples(min(duration, 0.16), sr)
         t = np.arange(n_short, dtype=np.float32) / float(sr)
-        sweep = 120.0 * np.exp(-18.0 * t) + 45.0
-        phase = 2.0 * math.pi * np.cumsum(sweep) / float(sr)
-        body = np.sin(phase).astype(np.float32) * np.exp(-16.0 * t)
-        click = render_noise(min(duration, 0.012), rate_hz=12000.0, metallic=False, volume=0.6, sr=sr, decay=40.0)
+        if style in ("nes_8bit", "gb_8bit"):
+            body = render_triangle(52.0, min(duration, 0.12), volume=0.32, sr=sr)
+        else:
+            sweep = 120.0 * np.exp(-18.0 * t) + 45.0
+            phase = 2.0 * math.pi * np.cumsum(sweep) / float(sr)
+            body = np.sin(phase).astype(np.float32) * np.exp(-16.0 * t)
+        click = render_noise(
+            min(duration, 0.012), rate_hz=12000.0, metallic=False, volume=0.45, sr=sr, decay=40.0,
+            console="gb" if style == "gb_8bit" else "nes",
+        )
         out = np.zeros(n, dtype=np.float32)
-        out[:n_short] = body
+        out[: min(n, len(body))] = body[: min(n, len(body))]
         out[: len(click)] += click * 0.5
-    elif pitch <= 40:  # snare
+    elif family == "snare":
         n_short = _n_samples(min(duration, 0.20), sr)
         t = np.arange(n_short, dtype=np.float32) / float(sr)
         body = np.sin(2.0 * math.pi * 190.0 * t).astype(np.float32) * np.exp(-26.0 * t) * 0.5
-        noise = render_noise(min(duration, 0.20), rate_hz=7500.0, metallic=False, volume=1.0, sr=sr, decay=18.0)
+        noise = render_noise(
+            min(duration, 0.20), rate_hz=7500.0, metallic=False, volume=1.0, sr=sr, decay=18.0,
+            console="gb" if style == "gb_8bit" else "nes",
+        )
         out = np.zeros(n, dtype=np.float32)
         out[:n_short] = body[:n_short] + noise[:n_short] * (0.9 if style != "nes_8bit" else 0.7)
-    elif pitch <= 44:  # toms
+    elif family == "tom":
         n_short = _n_samples(min(duration, 0.22), sr)
         t = np.arange(n_short, dtype=np.float32) / float(sr)
-        freq = 160.0 + (pitch - 41) * 40.0
+        freq = {41: 90.0, 43: 110.0, 45: 130.0, 47: 150.0, 48: 170.0, 50: 190.0}.get(int(pitch), 140.0)
         body = np.sin(2.0 * math.pi * freq * t * np.exp(-2.0 * t)).astype(np.float32) * np.exp(-14.0 * t)
         out = np.zeros(n, dtype=np.float32)
         out[:n_short] = body
-    elif pitch <= 46:  # open hat
-        out = render_noise(min(duration, 0.30), rate_hz=15000.0, metallic=True, volume=1.0, sr=sr, decay=12.0)
-    elif pitch <= 49:  # crash
-        out = render_noise(min(duration, 0.7), rate_hz=13000.0, metallic=True, volume=1.0, sr=sr, decay=3.0)
-    elif pitch <= 51:  # ride
-        out = render_noise(min(duration, 0.35), rate_hz=16500.0, metallic=True, volume=1.0, sr=sr, decay=9.0)
-    else:  # hats e percussão metálica curta
-        out = render_noise(min(duration, 0.08), rate_hz=15500.0, metallic=True, volume=1.0, sr=sr, decay=30.0)
+    elif family == "hat":
+        decay = 8.0 if int(pitch) == 46 else 30.0
+        out = render_noise(
+            min(duration, 0.30 if decay < 12 else 0.08), rate_hz=15500.0, metallic=True,
+            volume=1.0, sr=sr, decay=decay, console="gb" if style == "gb_8bit" else "nes",
+        )
+    elif family == "cymbal":
+        if int(pitch) in (51, 53, 59):
+            length, decay = 0.35, 9.0
+        elif int(pitch) == 55:
+            length, decay = 0.4, 6.0
+        else:
+            length, decay = 0.7, 3.0
+        out = render_noise(
+            min(duration, length), rate_hz=13000.0, metallic=True, volume=1.0, sr=sr, decay=decay,
+            console="gb" if style == "gb_8bit" else "nes",
+        )
+    else:  # cowbell, tambourine, claps, rim
+        out = render_noise(
+            min(duration, 0.10), rate_hz=9000.0 if int(pitch) == 56 else 14000.0,
+            metallic=False, volume=0.9, sr=sr, decay=24.0,
+            console="gb" if style == "gb_8bit" else "nes",
+        )
     if len(out) < n:
         out = np.pad(out, (0, n - len(out)))
     return _fade_edges(out[:n] * float(volume) * velocity, sr, 0.0005, 0.004)
+
+
+def DRUM_FAMILY_FALLBACK(pitch: int) -> str:  # noqa: N802 - nome estável para testes
+    """Família de bateria para uma nota GM (35..59)."""
+    from .schemas import DRUM_FAMILY
+
+    family = DRUM_FAMILY.get(int(pitch))
+    if family == 2:
+        return "tom"
+    if family == 1:
+        return "kick" if int(pitch) in (35, 36) else "snare"
+    if family == 3:
+        return "hat" if int(pitch) in (42, 44, 46) else "cymbal"
+    return "perc"
 
 
 # ---------------------------------------------------------------------------
@@ -634,16 +754,28 @@ def render_note(
 ) -> np.ndarray:
     """Gera uma nota isolada no timbre correto do estilo.</summary>"""
     velocity_norm = max(0.05, min(1.0, velocity / 127.0))
-    if track.role in ("drums", "percussion"):
-        return render_drum(pitch, duration, style, volume=ROLE_GAIN.get(track.role, 0.6), sr=sr, velocity=velocity_norm)
+    if track.role == "drums":
+        return render_drum(pitch, duration, style, volume=ROLE_GAIN["drums"], sr=sr, velocity=velocity_norm)
+    if track.role == "percussion":
+        # Percussão afinada (timpani) tem altura, não é kit de bateria.
+        if style in ("nes_8bit", "gb_8bit"):
+            return render_triangle(midi_to_hz(pitch), duration, volume=0.24, sr=sr)
+        return render_wavetable(
+            midi_to_hz(pitch), duration, preset="timpani", volume=0.3, sr=sr, velocity=velocity_norm
+        )
     freq = midi_to_hz(pitch)
     if style in ("nes_8bit", "gb_8bit"):
         if track.role == "bass":
             if style == "gb_8bit":
-                return render_wave_channel(freq, duration, "triangle", volume=0.40, sr=sr) * velocity_norm
-            return render_triangle(freq, duration, volume=0.40, sr=sr) * velocity_norm
-        if style == "gb_8bit" and track.role == "pad":
-            return render_wave_channel(freq, duration, "saw", volume=0.30, sr=sr) * velocity_norm
+                # O canal Wave tem 4 níveis discretos; a velocity escolhe um deles.
+                level = 1.0 if velocity_norm > 0.8 else (0.5 if velocity_norm > 0.45 else 0.25)
+                return render_wave_channel(freq, duration, "triangle", volume=0.40 * level, sr=sr)
+            # O triângulo do 2A03 não tem controle de volume: a dinâmica vem do
+            # arranjo, não da velocity. Multiplicar por velocity criava um volume
+            # que o hardware não tem.
+            return render_triangle(freq, duration, volume=0.40, sr=sr)
+        if style == "gb_8bit" and track.role == "harmony_arp":
+            return render_wave_channel(freq, duration, "saw", volume=0.26, sr=sr)
         duty = float(track.nes_duty)
         if duty not in NES_DUTIES:
             duty = 0.25
@@ -667,42 +799,35 @@ def render_note(
     return render_wavetable(freq, duration, preset=preset, volume=volume, sr=sr, velocity=velocity_norm)
 
 
-def _event_offsets(comp: CompositionBlueprint, passes: int) -> list[tuple[float, float]]:
-    """Offsets de repetição do loop: ``[(0, 0.0)]`` ou ``[(0, 0.0), (1, loop_beats)]``."""
-    if passes <= 1 or comp.brief.loop_type != "loop":
-        return [(0, 0.0)]
-    return [(0, 0.0), (1, float(comp.brief.loop_bars * comp.brief.beats_per_bar))]
-
-
 def _render_layer(
     comp: CompositionBlueprint,
     sr: int,
-    passes: int,
+    grid: Any,
     tracks: Iterable[TrackScore],
-    *,
-    wrap: bool,
 ) -> np.ndarray:
+    """Renderiza um bus de camada com deslocamento **inteiro** de frames.
+
+    A segunda passagem do wrap não recalcula segundos a partir de batidas: copia
+    as notas com ``start_index + loop_frames``. Assim o ponto de loop coincide
+    com a amostra exata usada nos metadados, sem +-1 frame de arredondamento.
+    """
     brief = comp.brief
     style = brief.style
     sec_per_beat = 60.0 / float(brief.bpm)
-    total = total_beats(brief)
-    render_beats = total + (float(brief.loop_bars * brief.beats_per_bar) if wrap else 0.0)
-    n_frames = max(1, int(round(render_beats * sec_per_beat * sr)))
+    qpb = quarter_beats_per_bar(brief)
+    wrap = grid.passes >= 2
+    intro_quarters = float(brief.intro_bars) * qpb
+    n_frames = int(grid.total_frames)
     stereo = np.zeros((n_frames, 2), dtype=np.float32)
-    intro_beats = float(brief.intro_bars * brief.beats_per_bar)
-    offsets = _event_offsets(comp, passes) if wrap else [(0, 0.0)]
-
     for track in tracks:
         gain = ROLE_GAIN.get(track.role, 0.5)
         left_gain, right_gain = constant_power_pan(track.pan)
         for note in track.notes:
-            repeat_offsets = [0.0]
-            if wrap and len(offsets) > 1 and note.start_beat >= intro_beats - 1e-6:
-                repeat_offsets.append(offsets[1][1])
-            for shift in repeat_offsets:
-                start = (note.start_beat + shift) * sec_per_beat
-                start_index = int(round(start * sr))
-                if start_index >= n_frames:
+            starts = [int(round(float(note.start_beat) * sec_per_beat * sr))]
+            if wrap and note.start_beat >= intro_quarters - 1e-6:
+                starts.append(starts[0] + int(grid.loop_frames))
+            for start_index in starts:
+                if start_index < 0 or start_index >= n_frames:
                     continue
                 segment = render_note(
                     style,
@@ -766,11 +891,12 @@ def render_composition(
     stems: bool = False,
     wrap: bool | None = None,
 ) -> dict[str, Any]:
-    """Renderiza a composição inteira em estéreo float32 (e opcionalmente stems).
+    """Renderiza a composição em estéreo float32, com stems recompostos.
 
-    ``wrap=True`` ativa o *reverb-tail wrap-around*: guarda ``[Intro + Loop1 +
-    Loop2]`` e coloca o ponto de loop no início da passagem 2, para o eco
-    atravessar a emenda sem clique.
+    ``wrap=True`` guarda ``[Intro + Loop1 + Loop2]`` e põe o loop no início da
+    passagem 2 (cauda de reverb atravessa a emenda). A referência pré-master é
+    a soma dos buses; os stems não são normalizados individualmente, então
+    ``sum(stems) == reference`` dentro do erro de quantização.
     """
     brief = comp.brief
     profile = STYLE_PROFILE[brief.style]
@@ -778,64 +904,90 @@ def render_composition(
         wrap = bool(profile["reverb"]) and brief.loop_type == "loop"
     if brief.loop_type == "one_shot":
         wrap = False
-    passes = 2 if wrap else 1
+    grid = render_grid(brief, sr, wrap=wrap)
+    layers = sorted({track.layer for track in comp.tracks})
+    buses: dict[str, np.ndarray] = {}
+    for layer in layers:
+        layer_tracks = [track for track in comp.tracks if track.layer == layer]
+        if not layer_tracks:
+            continue
+        bus = _render_layer(comp, sr, grid, layer_tracks)
+        if profile["reverb"]:
+            bus = add_reverb(bus, sr, brief.style, wet=0.22 if brief.style == "snes_16bit" else 0.26)
+        if brief.style in ("nes_8bit", "gb_8bit", "genesis_16bit"):
+            bus = lowpass_fft(bus, float(profile["lowpass_hz"]), sr, order=1.2)
+        bus = dc_block(bus)
+        bus = _fade_edges(bus, sr, 0.002, 0.004)
+        buses[layer] = np.asarray(bus, dtype=np.float32)
 
-    mix = _render_layer(comp, sr, passes, comp.tracks, wrap=wrap)
-    if profile["reverb"]:
-        mix = add_reverb(mix, sr, brief.style, wet=0.22 if brief.style == "snes_16bit" else 0.26)
-    if brief.style in ("nes_8bit", "gb_8bit", "genesis_16bit"):
-        mix = lowpass_fft(mix, float(profile["lowpass_hz"]), sr, order=1.2)
-    mix = dc_block(mix)
-    mix = normalize_peak(mix)
-    mix = soft_clip(mix, 1.15)
-    mix = normalize_peak(mix)
-    mix = _fade_edges(mix, sr, 0.002, 0.004)
+    reference = np.zeros((grid.total_frames, 2), dtype=np.float32)
+    for bus in buses.values():
+        frames = min(len(reference), len(bus))
+        reference[:frames] += bus[:frames]
 
-    sec_per_beat = 60.0 / float(brief.bpm)
-    intro_frames = int(round(float(brief.intro_bars * brief.beats_per_bar) * sec_per_beat * sr))
-    loop_frames = int(round(float(brief.loop_bars * brief.beats_per_bar) * sec_per_beat * sr))
-    if brief.loop_type == "loop":
-        if wrap:
-            loop_start = intro_frames + loop_frames
-            loop_end = len(mix) - 1
-        else:
-            loop_start = intro_frames
-            loop_end = len(mix) - 1
-        loop_start = max(0, min(loop_start, len(mix) - 2))
-        loop_end = max(loop_start + 1, min(loop_end, len(mix) - 1))
-    else:
-        loop_start = None
-        loop_end = None
+    loop_start = grid.loop_region.start if brief.loop_type == "loop" else None
+    loop_end = grid.loop_region.end if brief.loop_type == "loop" else None
+    if loop_start is not None and loop_end is not None:
+        try:
+            grid.loop_region.validate_frames(len(reference), allow_full=True)
+        except ValueError:
+            loop_start, loop_end = None, None
 
-    if brief.loop_type == "loop":
-        mix = smooth_loop_seam(mix, sr, loop_start, fade_seconds=0.004)
+    master = reference.copy()
+    if loop_start is not None and loop_end is not None:
+        master = seal_loop_edges(master, sr, loop_start, loop_end, fade_seconds=0.004)
+    master = normalize_peak(master)
+    master = soft_clip(master, 1.15)
+    master = normalize_peak(master)
 
     result: dict[str, Any] = {
-        "audio": mix,
+        "audio": master,
+        "reference": reference,
         "sr": sr,
         "loop_start": loop_start,
         "loop_end": loop_end,
         "wrap": wrap,
-        "duration": round(len(mix) / float(sr), 6),
+        "grid": grid.to_dict(),
+        "duration": round(len(master) / float(sr), 6),
         "style": brief.style,
-        "layers": sorted({track.layer for track in comp.tracks}),
+        "layers": layers,
         "tracks": len(comp.tracks),
         "notes": comp.notes_by_beat(),
     }
     if stems:
-        stem_audio: dict[str, np.ndarray] = {}
-        for layer in result["layers"]:
-            layer_tracks = [track for track in comp.tracks if track.layer == layer]
-            if not layer_tracks:
-                continue
-            stem_mix = _render_layer(comp, sr, passes, layer_tracks, wrap=wrap)
-            if profile["reverb"]:
-                stem_mix = add_reverb(stem_mix, sr, brief.style, wet=0.18)
-            stem_mix = normalize_peak(stem_mix)
-            stem_mix = _fade_edges(stem_mix, sr, 0.002, 0.004)
-            stem_audio[layer] = stem_mix
-        result["stems"] = stem_audio
+        result["stems"] = {layer: buses[layer] for layer in layers if layer in buses}
     return result
+
+
+def finalize_reference(
+    reference: np.ndarray,
+    brief: Any,
+    sr: int,
+    *,
+    wrap: bool,
+) -> tuple[np.ndarray, Any]:
+    """Aplica emenda + limitador ao material pré-master (DSP ou SoundFont)."""
+    grid = render_grid(brief, sr, wrap=wrap)
+    master = np.asarray(reference, dtype=np.float32).copy()
+    if master.ndim == 1:
+        master = np.repeat(master[:, None], 2, axis=1)
+    expected = int(grid.total_frames)
+    if len(master) < expected:
+        master = np.pad(master, ((0, expected - len(master)), (0, 0)))
+    elif len(master) > expected:
+        master = master[:expected]
+    if brief.loop_type == "loop":
+        region = grid.loop_region
+        try:
+            region.validate_frames(len(master), allow_full=True)
+            master = seal_loop_edges(master, sr, region.start, region.end, fade_seconds=0.004)
+        except ValueError:
+            # região inválida não deve impedir o master; os metadados já falharam acima
+            pass
+    master = normalize_peak(master)
+    master = soft_clip(master, 1.15)
+    master = normalize_peak(master)
+    return master, grid
 
 
 def preview_waveform(audio: np.ndarray, bins: int = 48) -> list[float]:
